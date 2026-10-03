@@ -1,0 +1,272 @@
+# Development Plan
+
+**Product:** HELP-me-BUNK (working name)
+**Status:** Draft v1, 2 Oct 2026
+**Related:** [PRD](PRD.md) · [SRS](SRS.md) · [Architecture](ARCHITECTURE.md) · [UI/UX](UI-UX.md) · [Decisions](DECISIONS.md)
+
+This plan turns the other documents into ordered tasks. Each task names its dependencies and the SRS requirements it must satisfy, so development can start without guessing. One developer, working with Claude Code; about **10 weeks**.
+
+---
+
+## 1. How to use this plan with Claude Code
+
+- **One task per session, one task per branch, one task per PR.** Branch name: `feat/<task-id>-<slug>`, e.g. `feat/P3-01-calculator`.
+- Start each session with: *"Read CLAUDE.md and docs/DEVELOPMENT-PLAN.md. Implement task P3-01. Follow the SRS requirements it lists."*
+- Use plan mode for any task touching more than 3 files; review the plan before letting it write code.
+- A task is done only when it meets the Definition of Done (section 6). Then tick its Status here in the same PR.
+- If a task reveals that a document is wrong, fix the document in the same PR and note it in [DECISIONS.md](DECISIONS.md) if it changes a decision.
+- Never paste real ERP credentials, real student data or production secrets into a Claude Code session.
+
+## 2. Milestones
+
+```mermaid
+flowchart LR
+  M0["M0 · Contained<br/>day 2"] --> M1["M1 · Decided + ERP contract<br/>end wk 1"]
+  M1 --> M2["M2 · Foundation + calculator<br/>end wk 2"]
+  M2 --> M3["M3 · Sync works on mock ERP<br/>end wk 4"]
+  M3 --> M4["M4 · Bot usable on staging<br/>end wk 6"]
+  M3 --> M5["M5 · Web app complete<br/>end wk 8"]
+  M4 --> M6["M6 · Launch-ready<br/>end wk 10"]
+  M5 --> M6
+```
+
+| Milestone | Gate (must be true to move on) |
+| --- | --- |
+| M0 Contained | No leaked credential works anywhere; repo history clean (gitleaks on full history passes) |
+| M1 Decided | D-01, D-03, D-05, D-06 recorded; ERP contract and fixtures captured; token lifetime measured |
+| M2 Foundation | CI green on an empty app; calculator merged with the full test suite |
+| M3 Sync | Link + sync + every failure mode pass integration tests against the mock ERP; a bad ERP response cannot change stored data |
+| M4 Bot | All bot commands work on staging with mock ERP data |
+| M5 Web | All screens built with every state from UI-UX section 8; axe clean |
+| M6 Launch-ready | Launch checklist (section 7) complete |
+
+## 3. Phases and tasks
+
+Status values: `Todo`, `Doing`, `Done`. Estimates are in working days.
+
+### Phase 0 — Contain the leak and reset the repo (days 1–2, no new code)
+
+The old repo has a production database password and student records in its public history. Rotation is what fixes the leak; purging history only stops further exposure. Do every step here before writing new code.
+
+| ID | Task | Depends on | Done when | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P0-01 | Make the GitHub repo **private** for now | — | Repo visibility is private | 0.1 | Todo |
+| P0-02 | MongoDB Atlas: change the leaked user's password, check access logs since Feb 2026 for unknown IPs, then delete the database user and the cluster (we are moving to Postgres; old data is not migrated) | — | Old URI fails to connect; cluster deleted | 0.5 | Todo |
+| P0-03 | Telegram: revoke the old bot token in @BotFather and create a new one (store it only in a password manager) | — | Old token returns 401 from the Bot API | 0.1 | Todo |
+| P0-04 | Treat the old Fernet key as compromised; it is not reused anywhere | — | Noted in DECISIONS.md | 0.1 | Todo |
+| P0-05 | Tell the ~12 affected students to change their ERP password (their encrypted ERP passwords were in public history) | — | Message sent to each | 0.5 | Todo |
+| P0-06 | Copy the useful knowledge out of the old code into `docs/ERP-CONTRACT.md`: endpoint URLs, request bodies, response field names from `attendance_scraper_v2.py`. **No real values.** | — | ERP-CONTRACT.md filled from the old code | 0.5 | Todo |
+| P0-07 | Delete real-data files from the laptop: `local_db*.json`, `help_me_bunk.db`, `cookies.txt`, `user_config.json`, `attendance_2026*.json`, `last_scrape_*`, `attendance_page_debug.png`, `.env*` | P0-06 | Files gone; nothing in Trash | 0.1 | Todo |
+| P0-08 | Clean the history (option A or B in section 4) | P0-02, P0-03, P0-06 | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Todo |
+| P0-09 | On `main`: one commit removing all v1 code; add `docs/`, `CLAUDE.md`, `.gitignore`, `.env.example` | P0-08 | `main` contains only docs and config | 0.2 | Todo |
+
+### Phase 1 — Decisions and ERP discovery (week 1)
+
+| ID | Task | Depends on | Done when | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P1-01 | Decide D-01 credential mode (`token_only` or `stored`) | — | Recorded in DECISIONS.md | 0.2 | Todo |
+| P1-02 | Decide D-03 product name | — | Recorded; docs and bot name updated | 0.2 | Todo |
+| P1-03 | Decide D-05 hosting (VPS provider, Postgres provider) and D-06 email provider | — | Recorded; accounts created | 0.5 | Todo |
+| P1-04 | Start D-02: write to college IT / ERP vendor describing the app, the privacy design and the traffic limits; ask for approval or read-only access | P1-02 | Email sent; reply tracked in DECISIONS.md | 0.5 | Todo |
+| P1-05 | Capture the ERP contract with **your own account only**: login, attendance, courses, **calendar** endpoint (find it in the ERP web app's network tab). Record field names and types in ERP-CONTRACT.md | P0-06 | All four endpoints documented | 1 | Todo |
+| P1-06 | Measure the ERP token lifetime (log in, call attendance every 15 min until 401) | P1-05 | Lifetime recorded; `ERP_TOKEN_TTL_SECONDS` set | 0.5 | Todo |
+| P1-07 | Build sanitized fixtures: replace names, roll numbers and IDs with fake values; keep structure exact. At least: normal, below-75, lab blocks, holiday week, new semester | P1-05 | Fixtures in `tools/mock-erp/fixtures/`; gitleaks clean; reviewed by hand | 1 | Todo |
+| P1-08 | Confirm with the college office: lab blocks count as 1 class each (BR-07) and 74.95% counts as 75% (BR-02) | — | Answer recorded in DECISIONS.md | 0.2 | Todo |
+
+### Phase 2 — Foundation (week 2)
+
+| ID | Task | Depends on | SRS / Arch | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P2-01 | Monorepo scaffold per ARCH §4: folders, `Makefile` (`dev`, `test`, `lint`, `types`, `migrate`, `keys`, `openapi`), `.gitignore`, `.dockerignore`, `.env.example` | P0-09 | ARCH §4 | 0.5 | Todo |
+| P2-02 | Backend skeleton: `pyproject.toml` + `uv.lock`, app factory, `Settings` that fails on missing/placeholder secrets, JSON logging with redaction, error handler, `/health`, `/ready` | P2-01 | SEC-01, SEC-07, OPS-02, SRS §4 | 1 | Todo |
+| P2-03 | Tooling: ruff, mypy strict, pytest + pytest-asyncio, pre-commit (ruff, gitleaks), import-linter contracts (ARCH §4 rules) | P2-02 | SEC-02 | 0.5 | Todo |
+| P2-04 | `infra/docker-compose.yml` for dev: postgres, redis, api, worker-erp, worker-bot, scheduler, mock-erp stub, web (Vite) | P2-02 | ARCH §14 | 0.5 | Todo |
+| P2-05 | Backend Dockerfile: one image, non-root user, healthcheck | P2-02 | SEC-06 | 0.5 | Todo |
+| P2-06 | Web skeleton: Vite + React + TS strict, Tailwind with UI-UX §11 tokens, React Router, TanStack Query, `openapi-fetch` client, Vitest | P2-01 | UI-UX §11 | 1 | Todo |
+| P2-07 | CI: `ci-backend.yml` (ruff, mypy, pytest with Postgres + Redis services, `alembic upgrade head`, gitleaks, pip-audit), `ci-web.yml` (lint, typecheck, Vitest, build, bundle size, pnpm audit), path filters | P2-03, P2-06 | ARCH §14 | 1 | Todo |
+
+### Phase 3 — Core domain (weeks 2–3)
+
+| ID | Task | Depends on | SRS | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P3-01 | **Calculator** `app/attendance/rules.py`: pass, display, status, can skip, must attend, skips left this semester, simulate, today marks. Integers only. Tests: worked examples, boundaries, brute-force property test | P2-03 | BR-01…BR-12 | 1.5 | Todo |
+| P3-02 | SQLAlchemy models for all 10 tables + first Alembic migration (with downgrade) | P2-02 | ARCH §6 | 1 | Todo |
+| P3-03 | Redis sessions, register/login/logout, Argon2id, breached-password list, lockout, rate limiter, Origin check | P3-02 | AUTH-01…09, AUTH-11, AUTHZ-01/02 | 2 | Todo |
+| P3-04 | Password reset + email sending job | P3-03, P1-03 | AUTH-10 | 1 | Todo |
+| P3-05 | Audit events with hashed IPs | P3-03 | ACC-04 | 0.5 | Todo |
+
+### Phase 4 — ERP integration and sync (weeks 3–4)
+
+| ID | Task | Depends on | SRS | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P4-01 | Mock ERP (`tools/mock-erp`): serves fixtures; admin endpoint to switch to slow, 5xx, 429, 401, changed shape, instant token expiry | P1-07, P2-04 | ARCH §17 | 1 | Todo |
+| P4-02 | ERP Pydantic models + parsers + contract tests over every fixture | P1-07 | SRS 6.3 step 1 | 1 | Todo |
+| P4-03 | `ErpClient` with timeouts, honest User-Agent, error mapping; Redis circuit breaker | P4-01, P4-02 | SYNC-08, ARCH §9 | 1.5 | Todo |
+| P4-04 | `make keys` (sealed-box pair), API-side sealing, `CredentialProvider` for both modes, token cache | P4-03, P1-01 | ERP-02, ERP-07, ERP-08, SYNC-11, SEC-05 | 1 | Todo |
+| P4-05 | `worker-erp`: `link_erp` and `sync_user` jobs, per-user lock, retry policy, `sync_jobs` status updates, `max_jobs=5` | P4-04, P3-02 | ERP-03/04/05, SYNC-06, SYNC-07, REL-04 | 1.5 | Todo |
+| P4-06 | Sync integrity pipeline: validation (SRS 6.3), one-transaction write, calendar matching, snapshot, alert-state diff | P4-05, P3-01 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
+| P4-07 | Routes: `GET/POST/DELETE /erp/link`, `POST /erp/refresh`, `POST /sync`, `GET /sync/{job_id}`; dedup, cooldown, link rate limit, consent | P4-05, P3-03 | ERP-01, ERP-06, ERP-09, ERP-10, SYNC-01…03, ACC-03 | 1 | Todo |
+| P4-08 | Scheduler: scheduled syncs [stored], `expire_stuck_jobs`, `retention_cleanup`; [token_only] `web_open`/bot-triggered sync rule | P4-06 | SYNC-09, SYNC-10, OPS-03 | 1 | Todo |
+| P4-09 | Integration test suite for every ERP failure mode (401, 403, 429, 5xx, timeout, bad shape, bad data, token expiry, circuit open, crash mid-sync) | P4-06, P4-07 | M3 gate | 1.5 | Todo |
+
+### Phase 5 — Read API (week 5)
+
+| ID | Task | Depends on | SRS | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P5-01 | `GET /attendance`, `/attendance/history`, `/attendance/semester` | P4-06 | ATT-01, ATT-02, ATT-05, BR-15 | 1 | Todo |
+| P5-02 | `POST /attendance/simulate` (subject+count and date range) | P5-01 | ATT-03, BR-10, BR-12 | 1 | Todo |
+| P5-03 | `GET /calendar`, `/calendar/today` with cumulative safe marks | P5-01 | ATT-04, BR-11 | 0.5 | Todo |
+| P5-04 | `GET /me`, `PATCH /me/settings`, `GET /me/export`, `DELETE /me` | P3-03 | ATT-06, ACC-01, ACC-02 | 1 | Todo |
+| P5-05 | `GET /admin/health` | P4-05 | OPS-01, AUTHZ-03 | 0.5 | Todo |
+| P5-06 | `make openapi` + `make types`; CI fails if `schema.d.ts` is stale | P5-01…05 | ARCH §12 | 0.5 | Todo |
+
+### Phase 6 — Telegram bot (weeks 5–6)
+
+| ID | Task | Depends on | SRS | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P6-01 | `TelegramClient`, `Update` models, webhook route (secret, private chats, dedup), `worker-bot`, `setWebhook` command | P2-04 | BOT-03, BOT-04 | 1 | Todo |
+| P6-02 | Linking: `POST/DELETE /telegram/link`, `/start <code>`, unlinked-chat replies | P6-01, P3-03 | BOT-01, BOT-02, BOT-12 | 0.5 | Todo |
+| P6-03 | Commands, templates (UI-UX §6), persistent menu, inline keyboards, callbacks: `/status`, `/today`, `/bunk`, `/plan`, `/semester`, `/sync`, `/settings`, `/help` | P6-02, P5-01…03 | BOT-05…10, BOT-17 | 2.5 | Todo |
+| P6-04 | Free-text parser with table-driven tests | P6-03 | BOT-11 | 1 | Todo |
+| P6-05 | Alerts, morning briefing, quiet hours, blocked-bot handling | P6-03, P4-06 | BOT-15, BOT-16 | 1 | Todo |
+| P6-06 | Bot rate limit, password-message warning | P6-03 | BOT-13, BOT-14 | 0.5 | Todo |
+
+### Phase 7 — Web app (weeks 6–8)
+
+| ID | Task | Depends on | UI-UX | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P7-01 | Component library (UI-UX §7) with tokens, dark mode, focus styles | P2-06 | §7, §11 | 2 | Todo |
+| P7-02 | Auth screens: register, login, forgot, reset | P7-01, P3-03, P3-04 | §4.2, §9 | 1 | Todo |
+| P7-03 | Onboarding wizard (consent, link job progress, Telegram QR/deep link) | P7-02, P4-07, P6-02 | §4.3 | 1.5 | Todo |
+| P7-04 | Dashboard + subject detail (freshness bar, today strip, cards, simulate, history sparkline) | P7-01, P5-01…03 | §4.4, §4.5 | 2.5 | Todo |
+| P7-05 | Plan screen | P7-04, P5-02 | §4.6 | 1 | Todo |
+| P7-06 | Settings + privacy page | P7-01, P5-04 | §4.7, §4.8 | 1.5 | Todo |
+| P7-07 | Admin health page | P7-01, P5-05 | §4.9 | 0.5 | Todo |
+| P7-08 | All loading/empty/error/stale states (UI-UX §8), offline banner, axe pass | P7-03…07 | §8, §10 | 1.5 | Todo |
+
+### Phase 8 — Hardening (weeks 8–9)
+
+Do P9-01 (provisioning staging and production) at the start of this phase; P8-05 and P8-07 need staging.
+
+| ID | Task | Depends on | SRS | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P8-01 | Nginx config: TLS, HSTS, CSP, headers, `limit_req`, body size, SPA routing; production compose | P2-04 | SEC-03, AUTH-07 | 1 | Todo |
+| P8-02 | Log-redaction test (full link + sync + bot flow, scan all output) | P4-09, P6-03 | SEC-04 | 0.5 | Todo |
+| P8-03 | Sentry in api, workers, web with scrubbing; admin alerts via bot; uptime monitor | P6-01 | ARCH §15 | 1 | Todo |
+| P8-04 | Playwright E2E: register → onboarding → dashboard → plan → settings → delete account | P7-08 | — | 1.5 | Todo |
+| P8-05 | k6 load tests and ERP failure drills on staging with mock ERP | P8-01, P9-01 | PERF-01…04 | 1.5 | Todo |
+| P8-06 | Privacy notice final text, breach-response plan, legal advice | P7-06 | PRIV-02, PRIV-03 | 1 | Todo |
+| P8-07 | Backup restore drill into a scratch DB; rollback rehearsal on staging | P9-01 | REL-02 | 0.5 | Todo |
+
+### Phase 9 — Deploy and launch (weeks 9–10)
+
+| ID | Task | Depends on | Done when | Est | Status |
+| --- | --- | --- | --- | --- | --- |
+| P9-01 | Provision VPS + managed Postgres, DNS, certbot, secrets, staging and production compose projects, `deploy.yml` | P1-03, P2-07 | Staging auto-deploys from `main`; production deploys from tags | 1.5 | Todo |
+| P9-02 | Production smoke test with your own ERP account (the only real-ERP use before launch) | P9-01, all of P4–P7 | Link, sync, bot answers correct | 0.5 | Todo |
+| P9-03 | Soft launch: 20–50 students for one week; watch alerts and sync success | P9-02, P8-* | One week with no data-integrity bug; sync success ≥ 98% | 5 | Todo |
+| P9-04 | Launch review against PRD §12 and the checklist below; make the repo public again if wanted | P9-03, D-02 | Checklist complete | 0.5 | Todo |
+
+## 4. Resetting the same repo (P0-08)
+
+Both options keep the same repo name and URL. **Rotate first (P0-02, P0-03); cleaning history does not undo the leak.**
+
+**Option A — Purge the history, keep stars and issues**
+
+```bash
+# fresh mirror clone, outside your working copy
+git clone --mirror git@github.com:HARDIKSINGH150206/HELP-me-BUNK.git hmb-mirror
+cd hmb-mirror
+pip install git-filter-repo
+git filter-repo --invert-paths \
+  --path .env --path .env.local --path cookies.txt \
+  --path local_db.json --path local_db_backup.json --path help_me_bunk.db \
+  --path user_config.json --path last_scrape_debug.html --path last_scrape_text.txt \
+  --path attendance_page_debug.png --path-glob 'attendance_2026*.json'
+gitleaks detect --source . --log-opts="--all"   # must report no leaks
+git push --force --mirror
+```
+
+Then ask GitHub Support to remove cached views and pull-request refs that still point at old commits, and delete any forks you control. Everyone (including you) must re-clone.
+
+**Option B — Delete and recreate with the same name (cleanest)**
+
+1. Clone the old repo once into a private archive repo (for reference only; never make it public).
+2. Delete `HARDIKSINGH150206/HELP-me-BUNK` on GitHub.
+3. Create a new repo with the same name and push the new `main` (docs + config only).
+
+Stars, issues and the commit graph are lost; nothing old remains on GitHub.
+
+After either option, P0-09 makes `main` docs-only, and Phase 2 builds the new code on top.
+
+## 5. Dependencies and critical path
+
+```mermaid
+flowchart LR
+  P0[P0 Contain] --> P1[P1 Decide + ERP contract]
+  P0 --> P2[P2 Foundation]
+  P2 --> P3[P3 Calculator, DB, auth]
+  P1 --> P4[P4 ERP + sync]
+  P3 --> P4
+  P4 --> P5[P5 Read API]
+  P5 --> P6[P6 Telegram bot]
+  P5 --> P7[P7 Web app]
+  P6 --> P8[P8 Hardening]
+  P7 --> P8
+  P8 --> P9[P9 Deploy + launch]
+```
+
+Critical path: P0 → P1-05/P1-07 (ERP contract and fixtures) → P4 → P5 → P6/P7 → P8 → P9. The calculator (P3-01) and foundation (P2) can be built while waiting on ERP discovery.
+
+## 6. Definition of Done
+
+**Every task**
+
+- [ ] Meets every SRS requirement it lists, each covered by an automated test (or a recorded manual check where the SRS says so).
+- [ ] CI green: lint, types, tests, migration check, gitleaks, audits, build.
+- [ ] No secrets, real student data or real ERP responses in the diff.
+- [ ] New behaviour reflected in the docs; architecture changes recorded in DECISIONS.md.
+- [ ] Migrations reviewed by hand and reversible (or the PR explains why not).
+- [ ] Logs added for new failure paths, with no sensitive fields.
+- [ ] You have read the whole diff before merging (Claude Code writes, you review).
+- [ ] Status ticked in this plan.
+
+**User-facing tasks also**
+
+- [ ] All states from UI-UX section 8 handled.
+- [ ] Works at 360 px wide and on desktop; keyboard usable; axe clean.
+- [ ] Deployed to staging and checked by hand.
+
+## 7. Launch checklist
+
+**Security and legal**
+
+- [ ] Phase 0 complete; gitleaks clean on the full history
+- [ ] D-01, D-02, D-03 resolved and recorded
+- [ ] Privacy notice live; consent recorded on link; export and delete work
+- [ ] Breach-response plan written; legal advice obtained
+- [ ] Rate limits verified (login, register, reset, ERP link, sync, bot)
+- [ ] Log-redaction test passes; Sentry scrubbing verified
+
+**Data and correctness**
+
+- [ ] Calculator property test passes; worked examples match SRS §5
+- [ ] A bad ERP response leaves stored data unchanged (integration test)
+- [ ] Class counting and rounding confirmed with the college (P1-08)
+- [ ] Backup restored once; retention job running
+
+**ERP safety**
+
+- [ ] ≤ 5 concurrent ERP jobs under a 1,000-job burst (PERF-04)
+- [ ] Circuit breaker, per-user lock, cooldown and 401 handling tested
+- [ ] No load test ever ran against the real ERP
+
+**Operations**
+
+- [ ] Uptime monitor and admin alerts fire in a test
+- [ ] Rollback to the previous tag rehearsed
+- [ ] PERF-01…03 met on staging
+
+## 8. After the MVP (not scheduled)
+
+LLM understanding for free text (D-04), SSE instead of polling, a manual-entry mode for when the ERP is unavailable, per-subject targets, installable PWA, WhatsApp, other colleges.
