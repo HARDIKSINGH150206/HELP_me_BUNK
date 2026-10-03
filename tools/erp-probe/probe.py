@@ -9,9 +9,9 @@ rule 2). It follows the ERP call chain:
 
     1. POST {auth}/api/authenticate                         -> token, user_id
     2. GET  {api}/api/student/getStudentDetailsBasedOnAuidAndStrudentId?auid={auid}
-                                                            -> student_id, attendance_id, semester
-    3. GET  {api}/api/academic/students/{student_id}/courses
-    4. GET  {api}/api/student/getAttendanceData/{student_id}/{attendance_id}/{semester}
+                                                            -> student_id, semester
+    3. GET  {api}/api/student/{student_id}/attendance/{semester}   (attendance summary)
+    4. GET  {api}/api/academic/students/{student_id}/courses
     5. GET  {api}/api/academic/timeTableDetailsOfStudentOrEmployeeForMobile
                  ?student_id={student_id}&year={YYYY}&month={M}
     6. GET  {api}/api/academic/timetable/{student_id}?date={YYYY-MM-DD}
@@ -27,9 +27,9 @@ Usage:
 
     uv run tools/erp-probe/probe.py --contact <url or email for the User-Agent>
 
-The field holding each ID is found by name where possible (for example
-`studentId` or `student_id`). The attendance ID can't be guessed: the first
-run lists candidate field names; run again with --attendance-id-field.
+student_id and semester are read from `data[].id` and `data[].current_sem`
+(docs/ERP-CONTRACT.md §3.2). If the ERP moves them, the probe lists candidate
+field names; pass --student-id-field / --semester-field with the path as printed.
 
 Token lifetime (P1-06): re-call the courses endpoint every 15 minutes until a 401:
 
@@ -62,8 +62,8 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 LOGIN_PATH = "/api/authenticate"
 DETAILS_PATH = "/api/student/getStudentDetailsBasedOnAuidAndStrudentId"
+SUMMARY_PATH = "/api/student/{student_id}/attendance/{semester}"
 COURSES_PATH = "/api/academic/students/{student_id}/courses"
-ATTENDANCE_PATH = "/api/student/getAttendanceData/{student_id}/{attendance_id}/{semester}"
 MONTH_PATH = "/api/academic/timeTableDetailsOfStudentOrEmployeeForMobile"
 DAY_PATH = "/api/academic/timetable/{student_id}"
 
@@ -302,7 +302,6 @@ class Ids:
     token: str | None = None
     user_id: str | None = None
     student_id: str | None = None
-    attendance_id: str | None = None
     semester: str | None = None
 
 
@@ -353,7 +352,7 @@ def login(client: httpx.Client, args: argparse.Namespace) -> tuple[Ids, str]:
 
 
 def student_details(client: httpx.Client, args: argparse.Namespace, ids: Ids, auid: str) -> None:
-    """Step 2: read student_id, attendance_id and semester. Prints field names only."""
+    """Step 2: read student_id and semester. Prints field names only."""
     label = f"2. GET {{api}}{DETAILS_PATH}?auid={{auid}}"
     resp = call(client, "GET", args.api_url + DETAILS_PATH, label, params={"auid": auid})
     if resp is None:
@@ -361,14 +360,9 @@ def student_details(client: httpx.Client, args: argparse.Namespace, ids: Ids, au
     data = print_response(label, resp)
     hint_auth(resp)
     ids.student_id = pick(data, "student_id", args.student_id_field, STUDENT_ID_NAMES)
-    if ids.student_id is None and not args.student_id_field:
+    if ids.student_id is None:
         list_id_candidates(data, "student_id")
     ids.semester = pick(data, "semester", args.semester_field, SEMESTER_NAMES)
-    if args.attendance_id_field:
-        ids.attendance_id = pick(data, "attendance_id", args.attendance_id_field, ())
-    else:
-        print("   attendance_id: can't be guessed.")
-        list_id_candidates(data, "attendance_id")
 
 
 def list_id_candidates(data: Any, label: str) -> None:
@@ -402,14 +396,13 @@ def data_calls(client: httpx.Client, args: argparse.Namespace, ids: Ids) -> None
         print("\nSteps 3-6 skipped: no student_id.")
         return
     sid = ids.student_id
-    get_step(client, "3. GET {api}" + COURSES_PATH, args.api_url + fill(COURSES_PATH, student_id=sid))
-
-    if ids.attendance_id is None or ids.semester is None:
-        print("\n== 4. attendance skipped: needs attendance_id and semester")
+    if ids.semester is None:
+        print("\n== 3. attendance summary skipped: needs semester")
     else:
-        path = fill(ATTENDANCE_PATH, student_id=sid, attendance_id=ids.attendance_id,
-                    semester=ids.semester)
-        get_step(client, "4. GET {api}" + ATTENDANCE_PATH, args.api_url + path)
+        path = fill(SUMMARY_PATH, student_id=sid, semester=ids.semester)
+        get_step(client, "3. GET {api}" + SUMMARY_PATH, args.api_url + path)
+
+    get_step(client, "4. GET {api}" + COURSES_PATH, args.api_url + fill(COURSES_PATH, student_id=sid))
 
     year, month = args.month
     get_step(client, f"5. GET {{api}}{MONTH_PATH}?student_id={{student_id}}&year={year}&month={month}",
@@ -481,11 +474,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--login-form", action="store_true", help="send the login as a form, not JSON")
     p.add_argument("--token-field", help="field name or dotted path of the token in the login JSON")
     p.add_argument("--user-id-field", help="field name or dotted path of the user ID")
-    p.add_argument("--student-id-field",
-                   help="field name or path as printed, e.g. data[].<field>, in student details")
-    p.add_argument("--attendance-id-field",
-                   help="field name or path as printed, e.g. data[].<field>, in student details")
-    p.add_argument("--semester-field", help="field name or dotted path in student details")
+    p.add_argument("--student-id-field", default="data[].id",
+                   help="field name or path as printed in student details (default: data[].id)")
+    p.add_argument("--semester-field", default="data[].current_sem",
+                   help="field name or path as printed in student details "
+                        "(default: data[].current_sem)")
     p.add_argument("--auth-scheme", default="Bearer")
     p.add_argument("--cookie-auth", action="store_true",
                    help="authenticate with the login cookies instead of a token header")
