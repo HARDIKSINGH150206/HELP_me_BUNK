@@ -1,0 +1,52 @@
+# HELP-me-BUNK
+
+Working name (rename pending, decision D-03). A Telegram bot and web app that tells Acharya Institute students, per subject, how many classes they can skip and still stay at or above their attendance target (75% by default), and how many they must attend to recover.
+
+## Documentation
+
+Read the docs in this order. They are the source of truth; if code disagrees with them, fix one of them in the same PR.
+
+1. [PRD](docs/PRD.md): what we're building and why
+2. [SRS](docs/SRS.md): requirements, business rules and formulas
+3. [Architecture](docs/ARCHITECTURE.md): stack, layout, data model, flows, approved libraries
+4. [UI/UX](docs/UI-UX.md): screens, bot messages, states, design tokens
+5. [Development plan](docs/DEVELOPMENT-PLAN.md): ordered tasks and the Definition of Done
+6. [Decisions](docs/DECISIONS.md): accepted and open decisions
+7. [ERP contract](docs/ERP-CONTRACT.md): the ERP endpoints and fields we depend on
+
+[CLAUDE.md](CLAUDE.md) holds the hard rules for working in this repo.
+
+## Layout
+
+```
+apps/backend   FastAPI api, Arq workers and scheduler (Python 3.12, uv)
+apps/web       React SPA (TypeScript, Vite, pnpm)
+tools/         mock-erp (fixtures for tests), erp-probe (owner-only ERP structure capture)
+infra/         Nginx and docker compose
+docs/          the documents above
+```
+
+## Commands
+
+```bash
+make help       # list targets
+make dev        # docker compose up (postgres, redis, api, workers, scheduler, mock-erp, web)
+make test       # backend + web tests
+make lint       # ruff, mypy, import-linter, eslint, tsc
+make migrate    # alembic upgrade head
+make openapi    # export the OpenAPI schema
+make types      # regenerate apps/web/src/api/schema.d.ts
+make keys       # generate a sealed-box key pair for local dev
+```
+
+Targets whose tools don't exist yet print the task that adds them and exit with an error.
+
+## Local setup
+
+Copy `.env.example` to `.env` and replace every `change-me`. The app refuses to start while a required value is missing or still a placeholder.
+
+## Rules that matter most
+
+- Never put secrets, real student data, real ERP responses or real ERP credentials in code, tests, fixtures, logs or commits.
+- Never call the real ERP from tests or scripts. Use `tools/mock-erp`. The only exception is `tools/erp-probe`, run by hand by the owner.
+- Attendance maths lives only in `apps/backend/app/attendance/`.
