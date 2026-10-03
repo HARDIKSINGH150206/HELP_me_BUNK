@@ -361,15 +361,25 @@ def student_details(client: httpx.Client, args: argparse.Namespace, ids: Ids, au
     data = print_response(label, resp)
     hint_auth(resp)
     ids.student_id = pick(data, "student_id", args.student_id_field, STUDENT_ID_NAMES)
+    if ids.student_id is None and not args.student_id_field:
+        list_id_candidates(data, "student_id")
     ids.semester = pick(data, "semester", args.semester_field, SEMESTER_NAMES)
     if args.attendance_id_field:
         ids.attendance_id = pick(data, "attendance_id", args.attendance_id_field, ())
-    elif data is not None:
-        candidates = sorted({p for p, key, _ in scalar_fields(data)
-                             if "id" in _norm(key) and _norm(key) not in STUDENT_ID_NAMES})
-        print("   attendance_id: can't be guessed. Candidate fields: "
-              + (", ".join(candidates) if candidates else "(none with 'id' in the name)")
-              + ". Re-run with --attendance-id-field <dotted path>.")
+    else:
+        print("   attendance_id: can't be guessed.")
+        list_id_candidates(data, "attendance_id")
+
+
+def list_id_candidates(data: Any, label: str) -> None:
+    """Print the names (never values) of fields that could hold an ID, and the flag to use."""
+    if data is None:
+        return
+    candidates = sorted({p for p, key, _ in scalar_fields(data) if "id" in _norm(key)})
+    flag = f"--{label.replace('_', '-')}-field"
+    print(f"   {label}: candidate fields: "
+          + (", ".join(candidates) if candidates else "(none with 'id' in the name)")
+          + f". Re-run with {flag} <path as printed, or field name>.")
 
 
 def hint_auth(resp: httpx.Response) -> None:
@@ -471,8 +481,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--login-form", action="store_true", help="send the login as a form, not JSON")
     p.add_argument("--token-field", help="field name or dotted path of the token in the login JSON")
     p.add_argument("--user-id-field", help="field name or dotted path of the user ID")
-    p.add_argument("--student-id-field", help="field name or dotted path in student details")
-    p.add_argument("--attendance-id-field", help="field name or dotted path in student details")
+    p.add_argument("--student-id-field",
+                   help="field name or path as printed, e.g. data[].<field>, in student details")
+    p.add_argument("--attendance-id-field",
+                   help="field name or path as printed, e.g. data[].<field>, in student details")
     p.add_argument("--semester-field", help="field name or dotted path in student details")
     p.add_argument("--auth-scheme", default="Bearer")
     p.add_argument("--cookie-auth", action="store_true",
