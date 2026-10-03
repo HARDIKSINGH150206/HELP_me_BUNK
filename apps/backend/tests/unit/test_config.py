@@ -66,7 +66,8 @@ def test_invalid_enum_values_fail(monkeypatch: pytest.MonkeyPatch) -> None:  # S
 def test_api_settings_have_no_erp_private_key_or_url() -> None:  # rule 4, SEC-05
     fields = set(ApiSettings.model_fields)
     assert "ERP_SEAL_PRIVATE_KEY" not in fields
-    assert "ERP_BASE_URL" not in fields
+    assert "ERP_AUTH_URL" not in fields
+    assert "ERP_API_URL" not in fields
 
 
 def test_api_ignores_private_key_in_environment(monkeypatch: pytest.MonkeyPatch) -> None:  # rule 4

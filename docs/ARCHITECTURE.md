@@ -336,10 +336,11 @@ sequenceDiagram
   end
   R->>W: link_erp
   W->>W: unseal password (private key only here)
-  W->>E: POST /api/authenticate
-  E-->>W: token, userId
+  W->>E: POST {ERP_AUTH_URL}/api/authenticate
+  E-->>W: token, user_id
   W->>R: SET erp:token:{user_id}
-  W->>E: attendance, courses, calendar (parallel)
+  W->>E: student details by auid → student_id, attendance id, semester
+  W->>E: attendance, courses, calendar months (parallel)
   W->>W: validate (SRS 6.3)
   W->>P: one transaction: erp_links, subjects, attendance, semester, calendar, holidays, snapshot
   W->>P: sync_jobs succeeded
@@ -351,7 +352,7 @@ sequenceDiagram
 1. Acquire `lock:sync:{user_id}` (`SET NX EX 120`). If held, exit (the existing job will finish).
 2. Check the circuit. If open: fail with `CIRCUIT_OPEN`.
 3. Get a token from `CredentialProvider`. [token_only] none → `ERP_SESSION_EXPIRED`. [stored] none → unseal and log in.
-4. Fetch attendance, courses and calendar concurrently (5 s connect, 20 s read timeouts).
+4. Fetch the student details by auid (ERP-CONTRACT §3.2), then attendance, courses and the calendar months up to semester end concurrently (5 s connect, 20 s read timeouts). The auid and ERP IDs are never logged.
 5. Parse into Pydantic models → `ERP_SCHEMA_CHANGED` on failure.
 6. Business validation (SRS 6.3) → `ERP_DATA_INVALID` on failure. A rule 4 failure updates `erp_links.anomaly_hash`/`anomaly_count` (the third identical one is accepted instead).
 7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries and holidays for days ≥ today (IST); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
@@ -448,7 +449,7 @@ All secrets come from environment variables injected at deploy time (never in th
 | `SMTP_URL`, `MAIL_FROM` | worker-bot |
 | `SENTRY_DSN_API`, `SENTRY_DSN_WEB` | all / web build |
 
-Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_BASE_URL`, `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata), `ADMIN_TELEGRAM_CHAT_ID` (worker-bot; where admin alerts go).
+Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_AUTH_URL` (ERP login host), `ERP_API_URL` (ERP data host; both used by worker-erp only, see ERP-CONTRACT.md §1), `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata), `ADMIN_TELEGRAM_CHAT_ID` (worker-bot; where admin alerts go).
 
 ## 11. Authentication and sessions
 
