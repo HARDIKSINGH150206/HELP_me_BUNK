@@ -90,7 +90,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
 | P3-01 | **Calculator** `app/attendance/rules.py`: pass, display, status, can skip, must attend, skips left this semester, simulate, today marks. Integers only. Tests: worked examples, boundaries, brute-force property test | P2-03 | BR-01…BR-12 | 1.5 | Done |
-| P3-02 | SQLAlchemy models for all 12 tables + first Alembic migration (with downgrade). Done when CI runs `alembic upgrade head` on an empty database (this task adds that CI step) | P2-02, P2-07 | ARCH §6 | 1 | Todo |
+| P3-02 | SQLAlchemy models for all 13 tables + first Alembic migration (with downgrade). Done when CI runs `alembic upgrade head` on an empty database (this task adds that CI step) | P2-02, P2-07 | ARCH §6 | 1 | Todo |
 | P3-03 | Redis sessions, register/login/logout, Argon2id, breached-password list, lockout, rate limiter, Origin check, web activity days | P3-02 | AUTH-01…09, AUTH-11, AUTHZ-01/02, OPS-04 (web) | 2 | Todo |
 | P3-04 | Password reset + email sending job | P3-03, P1-03 | AUTH-10 | 1 | Todo |
 | P3-05 | Audit events with hashed IPs | P3-03 | ACC-04 | 0.5 | Todo |
@@ -118,7 +118,8 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P5-03 | `GET /calendar`, `/calendar/today` with cumulative safe marks | P5-01 | ATT-04, BR-11 | 0.5 | Todo |
 | P5-04 | `GET /me`, `PATCH /me/settings`, `GET /me/export`, `DELETE /me` | P3-03 | ATT-06, ACC-01, ACC-02 | 1 | Todo |
 | P5-05 | `GET /admin/health` | P4-05 | OPS-01, AUTHZ-03 | 0.5 | Todo |
-| P5-06 | `make openapi` + `make types`; CI fails if `schema.d.ts` is stale | P5-01…05 | ARCH §12 | 0.5 | Todo |
+| P5-07 | Academic terms: `/admin/terms` routes and term holidays; current-term lookup used by P5-01…03 | P3-03, P3-05 | OPS-05, OPS-06, OPS-07, AUTHZ-03, ACC-04 | 1 | Todo |
+| P5-06 | `make openapi` + `make types`; CI fails if `schema.d.ts` is stale | P5-01…05, P5-07 | ARCH §12 | 0.5 | Todo |
 
 ### Phase 6 — Telegram bot (weeks 5–6)
 
@@ -141,7 +142,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P7-04 | Dashboard + subject detail (freshness bar, today strip, cards, simulate, history sparkline) | P7-01, P5-01…03 | §4.4, §4.5 | 2.5 | Todo |
 | P7-05 | Plan screen | P7-04, P5-02 | §4.6 | 1 | Todo |
 | P7-06 | Settings + privacy page | P7-01, P5-04 | §4.7, §4.8 | 1.5 | Todo |
-| P7-07 | Admin health page | P7-01, P5-05 | §4.9 | 0.5 | Todo |
+| P7-07 | Admin page: health and academic terms form | P7-01, P5-05, P5-07 | §4.9 | 1 | Todo |
 | P7-08 | All loading/empty/error/stale states (UI-UX §8), offline banner, axe pass | P7-03…07 | §8, §10 | 1.5 | Todo |
 
 ### Phase 8 — Hardening (weeks 8–9)

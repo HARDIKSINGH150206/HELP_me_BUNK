@@ -239,11 +239,21 @@ attendance_snapshots
   totals jsonb NOT NULL                   -- [{course_code, present, total}]
   PRIMARY KEY (user_id, day)
 
-academic_terms                            -- admin-managed semester dates (D-09); not per user, not from the ERP
-  semester_no smallint PK                 -- matches erp_links.semester_no
+academic_terms                            -- semester dates from the college's official academic calendar,
+                                          -- entered by the admin once per semester (A-35); not per user, not from the ERP
+  id uuid PK
+  semester_no smallint NOT NULL CHECK (semester_no BETWEEN 1 AND 12)   -- matches erp_links.semester_no
   starts_on date NOT NULL
-  ends_on date NOT NULL CHECK (ends_on >= starts_on)
+  ends_on date NOT NULL CHECK (ends_on >= starts_on)                     -- last working day
+  notes text
   updated_at timestamptz NOT NULL DEFAULT now()
+  UNIQUE (semester_no, starts_on)
+
+term_holidays                             -- optional admin-entered holidays or exam days the ERP calendar doesn't show (A-35)
+  term_id uuid NOT NULL FK academic_terms ON DELETE CASCADE
+  day date NOT NULL                       -- within the term's starts_on..ends_on
+  name text NOT NULL
+  PRIMARY KEY (term_id, day)
 
 calendar_entries                          -- class blocks only
   id uuid PK
@@ -477,7 +487,7 @@ Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_AUTH_URL` (ERP login host), `
 | Calendar | `GET /calendar?from=&to=`, `GET /calendar/today` |
 | Sync | `POST /sync`, `GET /sync/{job_id}` |
 | Telegram | `POST /telegram/link`, `DELETE /telegram/link`, `POST /telegram/webhook` |
-| Admin | `GET /admin/health` |
+| Admin | `GET /admin/health`; academic terms (A-35, SRS OPS-05…OPS-07): `GET /admin/terms`, `POST /admin/terms`, `PATCH /admin/terms/{term_id}`, `DELETE /admin/terms/{term_id}`, `POST /admin/terms/{term_id}/holidays`, `DELETE /admin/terms/{term_id}/holidays/{date}` |
 | Ops | `GET /health`, `GET /ready` |
 
 ## 13. Security controls (summary)

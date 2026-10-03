@@ -40,7 +40,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: each protected route returns 401 `AUTH_REQUIRED` without a cookie.
 - **AUTHZ-02** (must) Every query is scoped to the session's `user_id`. No endpoint takes another user's ID.
   Verify: a test with two users shows user A cannot read or change user B's data through any route.
-- **AUTHZ-03** (must) `/admin/*` requires `is_admin`. Admin responses contain only aggregates: no usernames, attendance or credentials.
+- **AUTHZ-03** (must) `/admin/*` requires `is_admin`. Admin responses contain only aggregates and college-wide settings (academic terms): no usernames, attendance or credentials.
   Verify: non-admin gets 403; the admin response schema has no per-user fields.
 
 ## 3. Functional requirements
@@ -127,7 +127,7 @@ All formulas are in section 5. The calculator is one module used by the API and 
 - **ATT-01** (must) `GET /attendance` returns, per subject: name, course code, attended `P`, held `T`, display %, status (`OK`, `EDGE`, `BELOW`, `NO_CLASSES`), `can_skip_now`, `must_attend`, plus `synced_at`, `stale` flag, overall %.
   Verify: response matches calculator output for fixtures; subjects ordered BELOW, EDGE, OK, NO_CLASSES, then by name.
 - **ATT-02** (must) `GET /attendance/semester` returns per subject: remaining classes `R`, `skips_left_semester` or `CANNOT_RECOVER`, and `semester_end` (from `academic_terms`, D-09). If the student's semester has no dates set yet, it returns `semester_dates_set: false` and no projections; clients show "Semester dates not set yet."
-  Verify: fixture with known calendar gives expected R and skips; with no `academic_terms` row, `semester_dates_set` is false and no subject has `R`.
+  Verify: fixture with known calendar gives expected R and skips; with no current term (OPS-07), `semester_dates_set` is false and no subject has `R`.
 - **ATT-03** (must) `POST /attendance/simulate` accepts either `{subject_id, count}` (skip that subject's next `count` classes) or `{from, to}` (skip every class in a date range). It returns per affected subject: before and after %, status after, `must_attend` after, and whether recovery is still possible before semester end. It also returns `summary: {stay_ok, total_affected}` (`stay_ok` = affected subjects whose status after is `OK` or `EDGE`) and `unaffected`, the subjects with no classes skipped. Clients display these; they never count them.
   Verify: DBMS 32/39 skip 1 → 80.0%, OK, can skip 2 after. OS 26/35 skip 1 → 72.2%, BELOW, must attend 4. A range affecting DBMS and OS gives `summary {stay_ok: 1, total_affected: 2}` and lists every other subject in `unaffected`.
 - **ATT-04** (must) `GET /calendar/today` returns today's class blocks (IST) with, per block, `safe_to_skip` computed cumulatively per subject (BR-11).
@@ -173,7 +173,7 @@ All formulas are in section 5. The calculator is one module used by the API and 
 - **ACC-02** (must) `DELETE /me` requires the current password. It immediately replaces the username and email with `deleted-<id>` (so both can be registered again), deletes ERP link data and the Telegram link, logs the user out everywhere, and hard-deletes all remaining rows within 7 days.
   Verify: ERP and Telegram rows gone at once; registering again with the old username and email succeeds at once; cleanup job removes the rest.
 - **ACC-03** (must) Consent and privacy notice: the ERP link form shows the notice summary and a link to `/privacy`; `users.consent_at` records the time of consent.
-- **ACC-04** (must) Audit events are recorded for: login success/fail, logout, password reset, ERP link/unlink/refresh, Telegram link/unlink, export, delete. IP addresses are stored only as a salted hash.
+- **ACC-04** (must) Audit events are recorded for: login success/fail, logout, password reset, ERP link/unlink/refresh, Telegram link/unlink, export, delete, and admin changes to academic terms and term holidays. IP addresses are stored only as a salted hash.
 
 ### 3.7 Admin and operations (OPS)
 
@@ -182,6 +182,12 @@ All formulas are in section 5. The calculator is one module used by the API and 
 - **OPS-03** (must) Retention job (daily 03:00 IST): delete `sync_jobs` older than 30 days, snapshots, audit events and activity days older than 365 days, and finish pending account deletions.
 - **OPS-04** (must) Activity: the first authenticated web request and the first bot message from a linked chat each IST day upsert `user_activity_days (user_id, day)` with `via_web` / `via_bot` set. PRD success metrics are computed from this table.
   Verify: two web requests and one bot message on one day give one row with both flags true.
+- **OPS-05** (must) Academic terms (A-35): the admin lists, creates, edits and deletes terms on `/admin` (`/admin/terms`). Each term has `semester_no` (1–12), `starts_on`, `ends_on` (the last working day) and optional `notes`, entered from the college's official academic calendar. Rules: `ends_on` ≥ `starts_on`; (`semester_no`, `starts_on`) is unique; two terms for the same `semester_no` may not overlap.
+  Verify: a non-admin gets 403; a duplicate or overlapping term returns 409 `TERM_CONFLICT`; `ends_on` before `starts_on` returns 422; each change records an audit event.
+- **OPS-06** (should) Term holidays (A-35): the admin adds and removes optional (date, name) entries on a term, for holidays or exam days the ERP calendar doesn't show. Each date must lie within the term. They are excluded from `R` exactly like ERP holidays (BR-08), and `/today` treats them as holidays.
+  Verify: a term holiday on a class day lowers that subject's `R` by the classes on that day; a date outside the term returns 422.
+- **OPS-07** (must) Current term: a student's current term is the `academic_terms` row whose `semester_no` equals `erp_links.semester_no` and whose `starts_on` ≤ today ≤ `ends_on` (IST). With no current term, projections are not computed (ATT-02 `semester_dates_set: false`).
+  Verify: a student in semester 5 with only a semester 3 term, or with a semester 5 term that has ended, gets `semester_dates_set: false`.
 
 ## 4. Error handling
 
@@ -202,6 +208,7 @@ All API errors use one shape. No stack traces or raw exception text reach client
 | 409 | `ERP_NOT_LINKED` | Data or sync requested before linking |
 | 409 | `ERP_ALREADY_LINKED` | Link requested while linked |
 | 409 | `ERP_SESSION_EXPIRED` | [token_only] Sync requested with no valid token |
+| 409 | `TERM_CONFLICT` | Academic term duplicates or overlaps another term for the same semester (OPS-05) |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB |
 | 422 | `VALIDATION_ERROR`, `CONSENT_REQUIRED` | Bad input |
 | 429 | `RATE_LIMITED`, `SYNC_COOLDOWN` | Limits; always with `Retry-After` |
@@ -223,7 +230,7 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 | BR-05 | **Can skip now** = `max(0, ⌊(2000·P − a·T) / a⌋)` |
 | BR-06 | **Must attend** = `max(0, ⌈(a·T − 2000·P) / b⌉)` (consecutive classes attended to pass again) |
 | BR-07 | **One class** = one separate block on the ERP calendar, whatever its length. Two separate blocks of the same subject = 2. A block is one distinct (`time_table_id`, date) among the `active = true` class entries of the ERP calendar month (ERP-CONTRACT §3.6). |
-| BR-08 | **Remaining `R`** = that subject's class blocks (`calendar_entries`) with start after now (IST) and on or before the semester end date (`academic_terms`, D-09), excluding days in `holidays`. Unknown while the semester's dates are not set. |
+| BR-08 | **Remaining `R`** = that subject's class blocks (`calendar_entries`) with start after now (IST) and on or before the current term's `ends_on` (OPS-07), excluding days in `holidays` and `term_holidays`. Unknown while there is no current term. |
 | BR-09 | **Skips left this semester:** `v = 2000·(P + R) − a·(T + R)`. If `v < 0`: `CANNOT_RECOVER`. Else `min(R, ⌊v / 2000⌋)`. |
 | BR-10 | **Simulate skipping `k` classes:** result is `(P, T + k)`; report BR-03/04 on it and BR-06 for recovery. Recovery is "possible this semester" if `must_attend ≤ R − k`. Skipping more than `R` classes (`k > R`) is rejected; the web UI and the bot cap the count at `R`. If `R` is unknown (subject not on the calendar), recovery is reported as unknown. |
 | BR-11 | **Today marking:** for a subject with classes `c1..cn` today (in time order), `ci` is safe to skip if skipping `c1..ci` keeps BR-02 true. |
@@ -246,7 +253,7 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 
 ### 6.1 Entities
 
-Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `telegram_links`, `subjects`, `attendance`, `attendance_snapshots`, `academic_terms`, `calendar_entries`, `holidays`, `sync_jobs`, `audit_events`, `user_activity_days`.
+Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `telegram_links`, `subjects`, `attendance`, `attendance_snapshots`, `academic_terms`, `term_holidays`, `calendar_entries`, `holidays`, `sync_jobs`, `audit_events`, `user_activity_days`.
 
 ### 6.2 Input validation
 
@@ -258,6 +265,10 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 | `erp_username` | 1–64 chars, no whitespace |
 | `erp_password` | 1–128 chars; never stored in plaintext or logged |
 | `target_pct` | integer 50–95 |
+| `semester_no` (term) | integer 1–12 |
+| `starts_on`, `ends_on` (term) | ISO dates, `starts_on` ≤ `ends_on`, term at most 366 days |
+| `notes` (term) | 0–500 chars |
+| term holiday `date`, `name` | ISO date within the term; name 1–100 chars |
 | `count` (simulate) | integer 1–30 |
 | `from`, `to` | ISO dates, `from ≤ to`, range ≤ 31 days, within the current semester |
 | Any request body | ≤ 1 MB; unknown fields rejected |
@@ -276,6 +287,7 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 | --- | --- |
 | Account, subjects, attendance, calendar, holidays | Until unlink or account deletion |
 | `attendance_snapshots` | 365 days |
+| `academic_terms`, `term_holidays` | Until the admin deletes them |
 | `user_activity_days` | 365 days |
 | `sync_jobs` | 30 days |
 | `audit_events` | 365 days |
@@ -292,8 +304,8 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 | Subject on calendar but not in attendance | Shown in Today with "no attendance yet"; excluded from status |
 | Subject in attendance but not on calendar | Status works; projection shows "schedule unknown" |
 | Semester ended / not started | Projections hidden; status still shown; bot says "no upcoming classes" |
-| Semester dates not set (no `academic_terms` row, D-09) | Projections hidden; status, today and bunk still work; web and bot say "Semester dates not set yet." |
-| Today is a holiday (row in `holidays`) | `/today` says "No classes today: <holiday name>" ("No classes today." if the ERP gives no name); no briefing sent |
+| Semester dates not set (no current term, OPS-07) | Projections hidden; status, today and bunk still work; web and bot say "Semester dates not set yet." |
+| Today is a holiday (row in `holidays` or `term_holidays`) | `/today` says "No classes today: <holiday name>" ("No classes today." if the ERP gives no name); no briefing sent |
 | Class already in progress | Counts as past for R (start ≤ now) |
 | ERP attendance lags the calendar (class held, not yet marked) | Use ERP P/T as truth; show the sync time so the student knows |
 | Student asks about a subject that doesn't exist | Buttons with their subjects |
