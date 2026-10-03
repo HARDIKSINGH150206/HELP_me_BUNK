@@ -239,21 +239,22 @@ attendance_snapshots
   totals jsonb NOT NULL                   -- [{course_code, present, total}]
   PRIMARY KEY (user_id, day)
 
-semesters
-  user_id uuid PK FK users ON DELETE CASCADE
-  semester_no smallint NOT NULL
+academic_terms                            -- admin-managed semester dates (D-09); not per user, not from the ERP
+  semester_no smallint PK                 -- matches erp_links.semester_no
   starts_on date NOT NULL
   ends_on date NOT NULL CHECK (ends_on >= starts_on)
+  updated_at timestamptz NOT NULL DEFAULT now()
 
 calendar_entries                          -- class blocks only
   id uuid PK
   user_id uuid NOT NULL FK users ON DELETE CASCADE
   day date NOT NULL
   subject_id uuid FK subjects ON DELETE CASCADE   -- NULL for unmatched blocks
-  label text NOT NULL                     -- subject name as shown by ERP
+  erp_time_table_id text NOT NULL         -- ERP time_table_id; one class = one (time_table_id, day) (BR-07)
+  label text NOT NULL                     -- trimmed ERP course_code
   starts_at timestamptz NOT NULL
   ends_at timestamptz NOT NULL CHECK (ends_at > starts_at)
-  UNIQUE (user_id, starts_at, label)
+  UNIQUE (user_id, day, erp_time_table_id)
   INDEX (user_id, subject_id, starts_at)
 
 holidays
@@ -291,7 +292,7 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 
 **Write rules**
 
-- A sync replaces a user's `subjects`, `attendance`, `semesters` and today's snapshot inside **one transaction**, using upserts keyed on the unique constraints, then deletes rows not present in the new data.
+- A sync replaces a user's `subjects`, `attendance` and today's snapshot inside **one transaction**, using upserts keyed on the unique constraints, then deletes rows not present in the new data.
 - In the same transaction, `calendar_entries` and `holidays` with `day` ≥ today (IST) are deleted and re-inserted from the new data (no upserts). Past days keep what they had.
 - A sync rejected by SRS 6.3 rule 4 writes only `erp_links.anomaly_hash` and `anomaly_count`, in its own small transaction.
 - Every schema change is an Alembic migration. Migrations must be reversible (`downgrade` implemented) unless the PR states why not.
@@ -343,7 +344,7 @@ sequenceDiagram
   W->>E: student details by auid → student_id, semester (stored, A-33)
   W->>E: attendance summary, calendar months (parallel)
   W->>W: validate (SRS 6.3)
-  W->>P: one transaction: erp_links, subjects, attendance, semester, calendar, holidays, snapshot
+  W->>P: one transaction: erp_links, subjects, attendance, calendar, holidays, snapshot
   W->>P: sync_jobs succeeded
   Note over W: [token_only] ciphertext dropped from memory<br/>[stored] ciphertext saved in erp_links
 ```

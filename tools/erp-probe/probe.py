@@ -31,6 +31,10 @@ student_id and semester are read from `data[].id` and `data[].current_sem`
 (docs/ERP-CONTRACT.md §3.2). If the ERP moves them, the probe lists candidate
 field names; pass --student-id-field / --semester-field with the path as printed.
 
+After step 5 the probe also fetches the next --future-months N months
+(default 3) and prints only, per month, how many class and holiday entries
+it found (an entry is a holiday if `holiday_name` is present).
+
 Token lifetime (P1-06): re-call the courses endpoint every 15 minutes until a 401:
 
     uv run tools/erp-probe/probe.py --contact <...> --token-lifetime
@@ -409,8 +413,65 @@ def data_calls(client: httpx.Client, args: argparse.Namespace, ids: Ids) -> None
              args.api_url + MONTH_PATH,
              params={"student_id": sid, "year": str(year), "month": str(month)})
 
+    future_months(client, args, sid)
+
     get_step(client, f"6. GET {{api}}{DAY_PATH}?date={args.date}",
              args.api_url + fill(DAY_PATH, student_id=sid), params={"date": args.date})
+
+
+def count_entries(data: Any) -> tuple[int, int] | None:
+    """Count class and holiday entries in a calendar month response (ERP-CONTRACT §3.6).
+
+    `data` is an array of days, each an array of entries. Returns None if the
+    shape is different. Only counts leave this function."""
+    days = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(days, list):
+        return None
+    classes = holidays = 0
+    for day in days:
+        if day is None:
+            continue
+        if not isinstance(day, list):
+            return None
+        for entry in day:
+            if not isinstance(entry, dict):
+                return None
+            if entry.get("holiday_name") is not None:
+                holidays += 1
+            else:
+                classes += 1
+    return classes, holidays
+
+
+def next_months(year: int, month: int, n: int) -> list[tuple[int, int]]:
+    out = []
+    for _ in range(n):
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+        out.append((year, month))
+    return out
+
+
+def future_months(client: httpx.Client, args: argparse.Namespace, sid: str) -> None:
+    """Fetch the next N months after --month and print only entry counts per month."""
+    if args.future_months == 0:
+        return
+    print(f"\n== 5b. next {args.future_months} month(s): counts only")
+    start_year, start_month = args.month
+    for year, month in next_months(start_year, start_month, args.future_months):
+        time.sleep(DELAY_BETWEEN_CALLS_S)
+        resp = call(client, "GET", args.api_url + MONTH_PATH, f"{year}-{month:02d}",
+                    params={"student_id": sid, "year": str(year), "month": str(month)})
+        if resp is None:
+            continue
+        try:
+            counts = count_entries(resp.json())
+        except ValueError:
+            counts = None
+        if counts is None:
+            print(f"   {year}-{month:02d}: HTTP {resp.status_code}, unexpected shape (not counted)")
+        else:
+            print(f"   {year}-{month:02d}: HTTP {resp.status_code}, "
+                  f"{counts[0]} class entries, {counts[1]} holiday entries")
 
 
 def minutes(seconds: float) -> str:
@@ -484,6 +545,9 @@ def parse_args() -> argparse.Namespace:
                    help="authenticate with the login cookies instead of a token header")
     p.add_argument("--month", type=parse_month, default=(today.year, today.month),
                    help="month for the calendar call, YYYY-MM (default: this month, IST)")
+    p.add_argument("--future-months", type=int, default=3,
+                   help="also fetch the next N months after --month and print only "
+                        "class/holiday entry counts per month (default 3, 0 = off)")
     p.add_argument("--date", default=today.isoformat(),
                    help="day for the timetable call, YYYY-MM-DD (default: today, IST)")
     p.add_argument("--token-lifetime", action="store_true",
@@ -500,6 +564,8 @@ def parse_args() -> argparse.Namespace:
         setattr(args, name, url.rstrip("/"))
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", args.date):
         p.error("--date must be YYYY-MM-DD")
+    if not 0 <= args.future_months <= 12:
+        p.error("--future-months must be between 0 and 12")
     if args.interval < 60:
         p.error("--interval must be at least 60 seconds")
     return args

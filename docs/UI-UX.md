@@ -340,6 +340,7 @@ Disconnect asks first: `Disconnect Telegram? You'll stop getting messages here u
 | `ERP_SESSION_EXPIRED` | "Your ERP session expired. Enter your ERP password to refresh." + modal | Same + **Refresh on web** button |
 | `ERP_SCHEMA_CHANGED`, `ERP_DATA_INVALID` | "We couldn't read the ERP's data this time. Your saved data is unchanged, and we've been alerted." | Same |
 | `ERP_FORBIDDEN` | "The ERP refused access. We've been alerted." | Same |
+| Semester dates not set (D-09) | Semester projection and plan recovery show "Semester dates not set yet." | `/semester`: "Semester dates not set yet." |
 | `JOB_TIMEOUT` | "That took too long. Please try again in a few minutes." | Same |
 | `SYNC_COOLDOWN` | Refresh disabled with countdown | "You can sync again in 7 minutes." |
 | `RATE_LIMITED` | "Too many attempts. Try again in 15 minutes." | "Slow down a little. Try again in a bit." |

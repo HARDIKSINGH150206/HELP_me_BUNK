@@ -88,7 +88,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: [token_only] the column is null after linking; [stored] the API container has no private key (config test).
 - **ERP-08** (must) [token_only] When there is no cached ERP token, `POST /sync` returns 409 `ERP_SESSION_EXPIRED` at once and creates no job. If the token stops working during a sync (ERP-11), the job ends with `ERP_SESSION_EXPIRED`. The student refreshes with `POST /erp/refresh {erp_password}`, which follows the same path as ERP-02.
   Verify: delete the token in Redis; `POST /sync` returns 409 `ERP_SESSION_EXPIRED` and no `sync_jobs` row is created; with the mock ERP set to expire the token mid-sync, the job ends with `ERP_SESSION_EXPIRED`; refresh then succeeds.
-- **ERP-09** (must) Unlinking deletes the `erp_links` row, the cached token, subjects, attendance, snapshots, semester, calendar and holiday rows for that user.
+- **ERP-09** (must) Unlinking deletes the `erp_links` row, the cached token, subjects, attendance, snapshots, calendar and holiday rows for that user.
   Verify: all rows gone after `DELETE /erp/link`.
 - **ERP-10** (must) A 401 on ERP **login** ends the job with `ERP_AUTH_INVALID`. If the user already has a link, it sets `erp_links.status = invalid`, stops scheduled syncs, and tells the student to re-link (web banner + Telegram message if linked).
   Verify: mock ERP login 401 during a [stored] sync → status `invalid`; the scheduler enqueues nothing for that user.
@@ -103,7 +103,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: second call within 10 minutes gets 429.
 - **SYNC-03** (must) `GET /sync/{job_id}` returns `status` (`queued`, `running`, `succeeded`, `failed`), `error_code`, and timestamps. Only the job's owner can read it.
   Verify: another user's job returns 404.
-- **SYNC-04** (must) A sync fetches attendance, courses and the calendar, validates them (section 6), and writes subjects, attendance, the day's snapshot, semester, calendar entries and holidays in **one transaction**.
+- **SYNC-04** (must) A sync fetches the attendance summary and the calendar months, validates them (section 6), and writes subjects, attendance, the day's snapshot, calendar entries and holidays in **one transaction**.
   Verify: a fault injected after the first write leaves the previous data unchanged.
 - **SYNC-05** (must) Data that fails validation is not written (the only write is the anomaly bookkeeping in section 6.3 rule 4); the job fails with `ERP_SCHEMA_CHANGED` (shape) or `ERP_DATA_INVALID` (business rules), and an admin alert is raised.
   Verify: mock ERP returns `present > total`; data unchanged; job error `ERP_DATA_INVALID`.
@@ -126,8 +126,8 @@ All formulas are in section 5. The calculator is one module used by the API and 
 
 - **ATT-01** (must) `GET /attendance` returns, per subject: name, course code, attended `P`, held `T`, display %, status (`OK`, `EDGE`, `BELOW`, `NO_CLASSES`), `can_skip_now`, `must_attend`, plus `synced_at`, `stale` flag, overall %.
   Verify: response matches calculator output for fixtures; subjects ordered BELOW, EDGE, OK, NO_CLASSES, then by name.
-- **ATT-02** (must) `GET /attendance/semester` returns per subject: remaining classes `R`, `skips_left_semester` or `CANNOT_RECOVER`, and `semester_end`.
-  Verify: fixture with known calendar gives expected R and skips.
+- **ATT-02** (must) `GET /attendance/semester` returns per subject: remaining classes `R`, `skips_left_semester` or `CANNOT_RECOVER`, and `semester_end` (from `academic_terms`, D-09). If the student's semester has no dates set yet, it returns `semester_dates_set: false` and no projections; clients show "Semester dates not set yet."
+  Verify: fixture with known calendar gives expected R and skips; with no `academic_terms` row, `semester_dates_set` is false and no subject has `R`.
 - **ATT-03** (must) `POST /attendance/simulate` accepts either `{subject_id, count}` (skip that subject's next `count` classes) or `{from, to}` (skip every class in a date range). It returns per affected subject: before and after %, status after, `must_attend` after, and whether recovery is still possible before semester end. It also returns `summary: {stay_ok, total_affected}` (`stay_ok` = affected subjects whose status after is `OK` or `EDGE`) and `unaffected`, the subjects with no classes skipped. Clients display these; they never count them.
   Verify: DBMS 32/39 skip 1 → 80.0%, OK, can skip 2 after. OS 26/35 skip 1 → 72.2%, BELOW, must attend 4. A range affecting DBMS and OS gives `summary {stay_ok: 1, total_affected: 2}` and lists every other subject in `unaffected`.
 - **ATT-04** (must) `GET /calendar/today` returns today's class blocks (IST) with, per block, `safe_to_skip` computed cumulatively per subject (BR-11).
@@ -222,8 +222,8 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 | BR-04 | **Status:** `NO_CLASSES` if `T = 0`; `BELOW` if it fails BR-02; `EDGE` if it passes and `can_skip_now = 0`; otherwise `OK`. |
 | BR-05 | **Can skip now** = `max(0, ⌊(2000·P − a·T) / a⌋)` |
 | BR-06 | **Must attend** = `max(0, ⌈(a·T − 2000·P) / b⌉)` (consecutive classes attended to pass again) |
-| BR-07 | **One class** = one separate block on the ERP calendar, whatever its length. Two separate blocks of the same subject = 2. |
-| BR-08 | **Remaining `R`** = that subject's class blocks (`calendar_entries`) with start after now (IST) and on or before the semester end date, excluding days in `holidays`. |
+| BR-07 | **One class** = one separate block on the ERP calendar, whatever its length. Two separate blocks of the same subject = 2. A block is one distinct (`time_table_id`, date) among the `active = true` class entries of the ERP calendar month (ERP-CONTRACT §3.6). |
+| BR-08 | **Remaining `R`** = that subject's class blocks (`calendar_entries`) with start after now (IST) and on or before the semester end date (`academic_terms`, D-09), excluding days in `holidays`. Unknown while the semester's dates are not set. |
 | BR-09 | **Skips left this semester:** `v = 2000·(P + R) − a·(T + R)`. If `v < 0`: `CANNOT_RECOVER`. Else `min(R, ⌊v / 2000⌋)`. |
 | BR-10 | **Simulate skipping `k` classes:** result is `(P, T + k)`; report BR-03/04 on it and BR-06 for recovery. Recovery is "possible this semester" if `must_attend ≤ R − k`. Skipping more than `R` classes (`k > R`) is rejected; the web UI and the bot cap the count at `R`. If `R` is unknown (subject not on the calendar), recovery is reported as unknown. |
 | BR-11 | **Today marking:** for a subject with classes `c1..cn` today (in time order), `ci` is safe to skip if skipping `c1..ci` keeps BR-02 true. |
@@ -246,7 +246,7 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 
 ### 6.1 Entities
 
-Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `telegram_links`, `subjects`, `attendance`, `attendance_snapshots`, `semesters`, `calendar_entries`, `holidays`, `sync_jobs`, `audit_events`, `user_activity_days`.
+Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `telegram_links`, `subjects`, `attendance`, `attendance_snapshots`, `academic_terms`, `calendar_entries`, `holidays`, `sync_jobs`, `audit_events`, `user_activity_days`.
 
 ### 6.2 Input validation
 
@@ -268,7 +268,7 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 2. Per subject: `0 ≤ P ≤ T ≤ 1000`; otherwise `ERP_DATA_INVALID`.
 3. Subject count 1–30.
 4. Against the previous successful sync, unless the ERP semester number increased: subject count within ±50%, and no subject's `T` decreased by more than 5. A violation is rejected (`ERP_DATA_INVALID`) and its hash (SHA-256 of the normalised, sorted `course_code`/`P`/`T` list) is recorded: if it equals `erp_links.anomaly_hash`, `anomaly_count` goes up by 1; otherwise the hash is stored with `anomaly_count = 1`. When the same hash arrives a third time in a row, the data is accepted and logged as a correction. Any accepted sync resets `anomaly_hash` to NULL and `anomaly_count` to 0. This bookkeeping is the only write a rejected sync makes, and the hash is never logged.
-5. Calendar: semester end ≥ semester start; each class block has start < end; blocks matched to subjects by course code, else by exact normalised name. Unmatched blocks are stored with `subject_id = null`, counted in a metric, and excluded from projections.
+5. Calendar: each class block has start < end; entries classified and counted as in ERP-CONTRACT §3.6 (holiday if `holiday_name` is present; only `active = true` classes; one class per distinct `time_table_id` + date); blocks matched to subjects by `course_code` after trimming whitespace. Unmatched blocks are stored with `subject_id = null`, counted in a metric, and excluded from projections.
 
 ### 6.4 Retention
 
@@ -292,6 +292,7 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 | Subject on calendar but not in attendance | Shown in Today with "no attendance yet"; excluded from status |
 | Subject in attendance but not on calendar | Status works; projection shows "schedule unknown" |
 | Semester ended / not started | Projections hidden; status still shown; bot says "no upcoming classes" |
+| Semester dates not set (no `academic_terms` row, D-09) | Projections hidden; status, today and bunk still work; web and bot say "Semester dates not set yet." |
 | Today is a holiday (row in `holidays`) | `/today` says "No classes today: <holiday name>" ("No classes today." if the ERP gives no name); no briefing sent |
 | Class already in progress | Counts as past for R (start ≤ now) |
 | ERP attendance lags the calendar (class held, not yet marked) | Use ERP P/T as truth; show the sync time so the student knows |

@@ -14,6 +14,7 @@ Every architecture or product decision lives here. Add a new row instead of edit
 | D-06 | Email provider for password reset | Any SMTP provider with a free tier | Pick one with a verified sending domain | P3-04 | **Open** |
 | D-07 | The updated ERP login may need CAPTCHA, OTP or device verification. If so, server-side login is not possible without bypassing it, which we will not do. | Official college access (API or approved integration, via D-02); or a user-present login flow where the student completes the ERP's own checks | Find out in P1-05; never bypass CAPTCHA, OTP or device checks. The answer may also decide D-01 | P4-04 | **Closed** (A-34) |
 | D-08 | Is a subject with `is_university_course = 0` (ERP attendance summary) exempt from the 75% rule? | Exempt (not judged against the target); or same rule as every other subject | Ask the college office (P1-08). Until answered, treat all subjects the same | — (default applies) | **Open** |
+| D-09 | Where do semester start and end dates come from? No ERP response contains them (ERP-CONTRACT §3.8). | Admin setting: one `academic_terms` row per semester (`semester_no`, `starts_on`, `ends_on`), set on `/admin`; or keep searching the ERP | **Accept the admin setting.** Projections (ATT-02, BR-08/09) show "Semester dates not set yet" until the row exists. ARCHITECTURE §6 already uses `academic_terms` | Admin route and screen for editing terms (to add once accepted) | **Open** |
 
 ## Accepted decisions
 
