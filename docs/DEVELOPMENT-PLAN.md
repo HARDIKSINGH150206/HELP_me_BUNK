@@ -104,7 +104,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P4-03 | `ErpClient` with timeouts, honest User-Agent, error mapping; Redis circuit breaker | P4-01, P4-02, P1-05 | SYNC-08, ARCH §9 | 1.5 | Todo |
 | P4-04 | `make keys` (sealed-box pair), API-side sealing, `CredentialProvider` for both modes, token cache, data-call 401 handling | P4-03, P1-01, P1-05 | ERP-02, ERP-07, ERP-08, ERP-11, SYNC-11, SEC-05 | 1 | Todo |
 | P4-05 | `worker-erp`: `link_erp` and `sync_user` jobs, per-user lock, retry policy, `sync_jobs` status updates, `max_jobs=5` | P4-04, P3-02, P1-05 | ERP-03/04/05, SYNC-06, SYNC-07, REL-04 | 1.5 | Todo |
-| P4-06 | Sync integrity pipeline: validation (SRS 6.3) with anomaly tracking, one-transaction write, calendar and holiday replacement, calendar matching, snapshot, alert-state diff | P4-05, P3-01, P1-05 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
+| P4-06 | Sync integrity pipeline: validation (SRS 6.3) with anomaly tracking, one-transaction write, calendar month fetch window (ARCH §8.2 step 4: previous, current, next across the 7-day boundary, holiday-only months to `ends_on`), calendar and holiday replacement, calendar matching, snapshot, alert-state diff | P4-05, P3-01, P1-05 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
 | P4-07 | Routes: `GET/POST/DELETE /erp/link`, `POST /erp/refresh`, `POST /sync`, `GET /sync/{job_id}`; dedup, cooldown, link rate limit, consent, [token_only] 409 with no token | P4-05, P3-03, P1-05 | ERP-01, ERP-06, ERP-08, ERP-09, ERP-10, SYNC-01…03, ACC-03 | 1 | Todo |
 | P4-08 | Scheduler: scheduled syncs [stored], `expire_stuck_jobs`, `retention_cleanup`; [token_only] `web_open`/bot-triggered sync rule | P4-06, P1-05 | SYNC-09, SYNC-10, OPS-03 | 1 | Todo |
 | P4-09 | Integration test suite for every ERP failure mode (401, 403, 429, 5xx, timeout, bad shape, bad data, token expiry, circuit open, crash mid-sync) | P4-06, P4-07, P1-05 | M3 gate | 1.5 | Todo |
@@ -113,7 +113,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P5-01 | `GET /attendance`, `/attendance/history`, `/attendance/semester` | P4-06 | ATT-01, ATT-02, ATT-05, BR-15 | 1 | Todo |
+| P5-01 | `GET /attendance`, `/attendance/history`, `/attendance/semester`. Owns the remaining-classes projection (`app/attendance/projection.py`, D-10). Unit tests: **holiday skip** (ERP holidays and term holidays add no classes), **timetable change** (the latest week wins per weekday), **short history** (under 7 days → `NOT_ENOUGH_TIMETABLE_DATA`), **term not set** (`TERM_NOT_SET`), **month boundary** (published days in the next month are used, and the estimate starts the day after the last published day) | P4-06, P5-07 | ATT-01, ATT-02, ATT-05, BR-08, BR-09, BR-15, OPS-07 | 2 | Todo |
 | P5-02 | `POST /attendance/simulate` (subject+count and date range), with `summary` and `unaffected` | P5-01 | ATT-03, BR-10, BR-12 | 1 | Todo |
 | P5-03 | `GET /calendar`, `/calendar/today` with cumulative safe marks | P5-01 | ATT-04, BR-11 | 0.5 | Todo |
 | P5-04 | `GET /me`, `PATCH /me/settings`, `GET /me/export`, `DELETE /me` | P3-03 | ATT-06, ACC-01, ACC-02 | 1 | Todo |

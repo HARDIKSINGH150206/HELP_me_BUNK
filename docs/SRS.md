@@ -126,9 +126,12 @@ All formulas are in section 5. The calculator is one module used by the API and 
 
 - **ATT-01** (must) `GET /attendance` returns, per subject: name, course code, attended `P`, held `T`, display %, status (`OK`, `EDGE`, `BELOW`, `NO_CLASSES`), `can_skip_now`, `must_attend`, plus `synced_at`, `stale` flag, overall %.
   Verify: response matches calculator output for fixtures; subjects ordered BELOW, EDGE, OK, NO_CLASSES, then by name.
-- **ATT-02** (must) `GET /attendance/semester` returns per subject: remaining classes `R`, `skips_left_semester` or `CANNOT_RECOVER`, and `semester_end` (from `academic_terms`, D-09). If the student's semester has no dates set yet, it returns `semester_dates_set: false` and no projections; clients show "Semester dates not set yet."
-  Verify: fixture with known calendar gives expected R and skips; with no current term (OPS-07), `semester_dates_set` is false and no subject has `R`.
-- **ATT-03** (must) `POST /attendance/simulate` accepts either `{subject_id, count}` (skip that subject's next `count` classes) or `{from, to}` (skip every class in a date range). It returns per affected subject: before and after %, status after, `must_attend` after, and whether recovery is still possible before semester end. It also returns `summary: {stay_ok, total_affected}` (`stay_ok` = affected subjects whose status after is `OK` or `EDGE`) and `unaffected`, the subjects with no classes skipped. Clients display these; they never count them.
+- **ATT-02** (must) `GET /attendance/semester` returns `projection_status`, `semester_end` (the current term's `ends_on`, OPS-07) and, per subject, the estimated remaining classes `R` (BR-08), `skips_left_semester` or `CANNOT_RECOVER`, and `schedule_unknown`. Every projected number is flagged `estimated: true` (D-10). `projection_status` is one of:
+  - `ESTIMATED`: projections are returned.
+  - `TERM_NOT_SET`: no current term (OPS-07). No projections; clients show "Semester dates not set yet."
+  - `NOT_ENOUGH_TIMETABLE_DATA`: under 7 days of class history (BR-08). No projections; clients show "Not enough timetable data yet."
+  Verify: fixture with a known calendar and term gives the expected R and skips; no current term gives `TERM_NOT_SET`; a term whose first class was 5 days ago gives `NOT_ENOUGH_TIMETABLE_DATA`.
+- **ATT-03** (must) `POST /attendance/simulate` accepts either `{subject_id, count}` (skip that subject's next `count` classes) or `{from, to}` (skip every class in a date range). It returns per affected subject: before and after %, status after, `must_attend` after, and whether recovery is still possible before semester end (flagged `estimated: true` when it depends on estimated classes, BR-10/BR-12). It also returns `summary: {stay_ok, total_affected}` (`stay_ok` = affected subjects whose status after is `OK` or `EDGE`) and `unaffected`, the subjects with no classes skipped. Clients display these; they never count them.
   Verify: DBMS 32/39 skip 1 → 80.0%, OK, can skip 2 after. OS 26/35 skip 1 → 72.2%, BELOW, must attend 4. A range affecting DBMS and OS gives `summary {stay_ok: 1, total_affected: 2}` and lists every other subject in `unaffected`.
 - **ATT-04** (must) `GET /calendar/today` returns today's class blocks (IST) with, per block, `safe_to_skip` computed cumulatively per subject (BR-11).
   Verify: a subject with 2 classes today and `can_skip_now = 1` shows the first safe and the second not.
@@ -186,8 +189,8 @@ All formulas are in section 5. The calculator is one module used by the API and 
   Verify: a non-admin gets 403; a duplicate or overlapping term returns 409 `TERM_CONFLICT`; `ends_on` before `starts_on` returns 422; each change records an audit event.
 - **OPS-06** (should) Term holidays (A-35): the admin adds and removes optional (date, name) entries on a term, for holidays or exam days the ERP calendar doesn't show. Each date must lie within the term. They are excluded from `R` exactly like ERP holidays (BR-08), and `/today` treats them as holidays.
   Verify: a term holiday on a class day lowers that subject's `R` by the classes on that day; a date outside the term returns 422.
-- **OPS-07** (must) Current term: a student's current term is the `academic_terms` row whose `semester_no` equals `erp_links.semester_no` and whose `starts_on` ≤ today ≤ `ends_on` (IST). With no current term, projections are not computed (ATT-02 `semester_dates_set: false`).
-  Verify: a student in semester 5 with only a semester 3 term, or with a semester 5 term that has ended, gets `semester_dates_set: false`.
+- **OPS-07** (must) Current term: a student's current term is the `academic_terms` row whose `semester_no` equals `erp_links.semester_no` and whose `starts_on` ≤ today ≤ `ends_on` (IST). With no current term, projections are not computed (ATT-02 `projection_status: TERM_NOT_SET`).
+  Verify: a student in semester 5 with only a semester 3 term, or with a semester 5 term that has ended, gets `TERM_NOT_SET`.
 
 ## 4. Error handling
 
@@ -230,11 +233,11 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 | BR-05 | **Can skip now** = `max(0, ⌊(2000·P − a·T) / a⌋)` |
 | BR-06 | **Must attend** = `max(0, ⌈(a·T − 2000·P) / b⌉)` (consecutive classes attended to pass again) |
 | BR-07 | **One class** = one separate block on the ERP calendar, whatever its length. Two separate blocks of the same subject = 2. A block is one distinct (`time_table_id`, date) among the `active = true` class entries of the ERP calendar month (ERP-CONTRACT §3.6). |
-| BR-08 | **Remaining `R`** = that subject's class blocks (`calendar_entries`) with start after now (IST) and on or before the current term's `ends_on` (OPS-07), excluding days in `holidays` and `term_holidays`. Unknown while there is no current term. |
-| BR-09 | **Skips left this semester:** `v = 2000·(P + R) − a·(T + R)`. If `v < 0`: `CANNOT_RECOVER`. Else `min(R, ⌊v / 2000⌋)`. |
-| BR-10 | **Simulate skipping `k` classes:** result is `(P, T + k)`; report BR-03/04 on it and BR-06 for recovery. Recovery is "possible this semester" if `must_attend ≤ R − k`. Skipping more than `R` classes (`k > R`) is rejected; the web UI and the bot cap the count at `R`. If `R` is unknown (subject not on the calendar), recovery is reported as unknown. |
+| BR-08 | **Remaining `R` (an estimate, D-10).** The ERP publishes classes only a week ahead (ERP-CONTRACT §3.6), so `R` = **published** + **estimated** classes for the subject. **Published:** its class blocks in `calendar_entries` starting after now (IST), up to the last published class day `L` (the latest `date_of_class` of any active class). **Estimated:** for each date after `L` (and from today, counting only classes that start after now) up to the current term's `ends_on` (OPS-07), the weekly pattern's classes for that date's weekday; days in `holidays` or `term_holidays` add nothing. **Weekly pattern:** for each weekday, the (`start_time`, trimmed `course_code`) of the active classes on the most recent date of that weekday that had active classes and was not a holiday, taken from the last 14 days and the published future days. The latest week wins, so a timetable change applies from the next sync. `R` is recomputed from the latest synced calendar whenever projections are served, and never stored. **Unknown when:** there is no current term (`TERM_NOT_SET`); or class history spans under 7 days, counted from the earliest active class in the last 14 days to today (`NOT_ENOUGH_TIMETABLE_DATA`); or, for one subject only, it has no published classes and no pattern classes (`schedule_unknown`). |
+| BR-09 | **Skips left this semester:** `v = 2000·(P + R) − a·(T + R)`. If `v < 0`: `CANNOT_RECOVER`. Else `min(R, ⌊v / 2000⌋)`. An estimate, because `R` is (BR-08). |
+| BR-10 | **Simulate skipping `k` classes:** result is `(P, T + k)`; report BR-03/04 on it and BR-06 for recovery. Recovery is "possible this semester" if `must_attend ≤ R − k`. Skipping more than `R` classes (`k > R`) is rejected; the web UI and the bot cap the count at `R`. If `R` is unknown (BR-08), recovery is reported as unknown. Because `R` is estimated, the result is flagged as an estimate. |
 | BR-11 | **Today marking:** for a subject with classes `c1..cn` today (in time order), `ci` is safe to skip if skipping `c1..ci` keeps BR-02 true. |
-| BR-12 | **Leave plan:** for each subject, `k` = its class blocks in `[from, to]`; apply BR-10. |
+| BR-12 | **Leave plan:** for each subject, `k` = its published class blocks in `[from, to]` plus, for dates after the last published class day, its weekly-pattern classes (BR-08, holidays excluded); apply BR-10. Results that include estimated classes are flagged as estimates. |
 | BR-13 | `P` and `T` always come from the ERP attendance data. The calendar is used only to count future classes. |
 | BR-14 | All dates and "today" are in Asia/Kolkata. Timestamps are stored in UTC. |
 | BR-15 | Data is **stale** when `synced_at` is more than 6 hours old. |
@@ -302,9 +305,12 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 | --- | --- |
 | No classes held yet (`T = 0`) | Status `NO_CLASSES`, "—" %, never an alert |
 | Subject on calendar but not in attendance | Shown in Today with "no attendance yet"; excluded from status |
-| Subject in attendance but not on calendar | Status works; projection shows "schedule unknown" |
+| Subject with no published classes and no weekly-pattern classes | Status works; projection shows "schedule unknown" (`schedule_unknown: true`) |
+| Under 7 days of class history (start of a term) | Projections hidden (`NOT_ENOUGH_TIMETABLE_DATA`); status, today and bunk still work; web and bot say "Not enough timetable data yet." |
+| Timetable changes during the term | For each weekday the most recent week's classes are used (BR-08); estimates update on the next sync |
+| Classes published for the next week too | Published days are used as they are; the estimate starts the day after the last published class day |
 | Semester ended / not started | Projections hidden; status still shown; bot says "no upcoming classes" |
-| Semester dates not set (no current term, OPS-07) | Projections hidden; status, today and bunk still work; web and bot say "Semester dates not set yet." |
+| Semester dates not set (no current term, OPS-07) | Projections hidden (`TERM_NOT_SET`); status, today and bunk still work; web and bot say "Semester dates not set yet." |
 | Today is a holiday (row in `holidays` or `term_holidays`) | `/today` says "No classes today: <holiday name>" ("No classes today." if the ERP gives no name); no briefing sent |
 | Class already in progress | Counts as past for R (start ≤ now) |
 | ERP attendance lags the calendar (class held, not yet marked) | Use ERP P/T as truth; show the sync time so the student knows |

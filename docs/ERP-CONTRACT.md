@@ -122,7 +122,12 @@ Documented only; neither the sync nor the probe calls it.
 
 `GET {ERP_API_URL}/api/academic/timeTableDetailsOfStudentOrEmployeeForMobile?student_id={student_id}&year={YYYY}&month={M}`
 
-One month per call (`month` without a leading zero). A sync fetches every month from today to the current term's end (A-35).
+One month per call (`month` without a leading zero).
+
+**What is published ahead (probe run 3):**
+- **Classes are published weekly:** the current week, sometimes the next. Future months had **no** class entries; the next three months returned 0, 0 and 0 class entries.
+- **Holidays are published ahead:** those same months returned 5, 2 and 0 holiday entries.
+- So remaining classes are estimated from the weekly pattern (D-10, SRS BR-08). ARCHITECTURE §8.2 step 4 says which months a sync fetches.
 
 **Shape:**
 - `data` is an array with one element per day of the month: index `i` is day `i + 1`. October gave 31 elements in probe run 2.
@@ -208,4 +213,5 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 | 3 Oct 2026 | Login and student-details fields recorded; Bearer auth and plain password login confirmed | Probe run 1 + browser |
 | 3 Oct 2026 | No separate attendance ID: the middle number in `getAttendanceData` is a `course_id`. Attendance summary endpoint added as the sync source; courses fields recorded | Owner, browser |
 | 3 Oct 2026 | Calendar month shape, class/holiday classification and counting rule recorded; timetable-day not used; semester dates not available from the ERP | Owner, browser |
+| 3 Oct 2026 | Classes are published weekly (current week, sometimes next); future months contain holidays only (next three months: 0/5, 0/2, 0/0 class/holiday entries) | Probe run 3 (`--future-months 3`) |
 | 3 Oct 2026 | Field types for login, student details, attendance summary, courses and calendar month; calendar index = day − 1; holiday date from the day index; auid = login username | Probe run 2 |

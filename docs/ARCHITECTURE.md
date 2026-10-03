@@ -173,6 +173,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `core/errors.py` | `AppError(code, http_status, message, fields)` and one exception handler producing the SRS error shape. |
 | `core/logging.py` | structlog JSON logs with `request_id`/`job_id`; a redaction processor drops keys matching password, token, cookie, secret, authorization, erp_*. |
 | `attendance/rules.py` | `passes`, `display_tenths`, `status`, `can_skip_now`, `must_attend`, `skips_left_semester`, `simulate`, `today_marks`. Integer maths only (SRS BR-02…BR-12). |
+| `attendance/projection.py` | Remaining-classes estimate (SRS BR-08, D-10): the weekly pattern (latest week wins per weekday), published classes up to the last published day, then the pattern up to the term's `ends_on`, skipping holidays and term holidays. Also the 7-day history check. Pure functions on plain dates and records; no I/O. |
 | `erp/client.py` | `ErpClient` with `login`, `get_attendance`, `get_courses`, `get_calendar`. Maps HTTP results to typed errors. |
 | `erp/models.py` | Pydantic models of ERP responses (see [ERP-CONTRACT.md](ERP-CONTRACT.md)); `extra="ignore"`, required fields strict. |
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
@@ -303,7 +304,7 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 **Write rules**
 
 - A sync replaces a user's `subjects`, `attendance` and today's snapshot inside **one transaction**, using upserts keyed on the unique constraints, then deletes rows not present in the new data.
-- In the same transaction, `calendar_entries` and `holidays` with `day` ≥ today (IST) are deleted and re-inserted from the new data (no upserts). Past days keep what they had.
+- In the same transaction, for the fetched range (ARCHITECTURE §8.2 step 4), `calendar_entries` from 14 days ago onward and `holidays` from today onward are deleted and re-inserted from the new data (no upserts). Older days keep what they had, so the weekly pattern always has its 14-day history. Estimated future classes are never stored (D-10).
 - A sync rejected by SRS 6.3 rule 4 writes only `erp_links.anomaly_hash` and `anomaly_count`, in its own small transaction.
 - Every schema change is an Alembic migration. Migrations must be reversible (`downgrade` implemented) unless the PR states why not.
 
@@ -364,7 +365,11 @@ sequenceDiagram
 1. Acquire `lock:sync:{user_id}` (`SET NX EX 120`). If held, exit (the existing job will finish).
 2. Check the circuit. If open: fail with `CIRCUIT_OPEN`.
 3. Get a token from `CredentialProvider`. [token_only] none → `ERP_SESSION_EXPIRED`. [stored] none → unseal and log in.
-4. Use the stored `erp_student_id` and `semester_no`. Fetch student details by auid (ERP-CONTRACT §3.2) only if they are missing, a data call returned 404, or a new semester has begun (A-33). Then fetch the attendance summary and the calendar months up to semester end concurrently (5 s connect, 20 s read timeouts). The auid and ERP IDs are never logged.
+4. Use the stored `erp_student_id` and `semester_no`. Fetch student details by auid (ERP-CONTRACT §3.2) only if they are missing, a data call returned 404, or a new semester has begun (A-33). Then fetch the attendance summary and these calendar months concurrently (5 s connect, 20 s read timeouts). The ERP publishes classes about one week ahead, but holidays further ahead (ERP-CONTRACT §3.6):
+   - **For classes and holidays:** the previous month (pattern history), the current month, and the next month whenever the next 7 days cross into it.
+   - **For holidays only:** every later month up to the current term's `ends_on`, or none if there is no current term. Class entries in these months are ignored.
+
+   The auid and ERP IDs are never logged.
 5. Parse into Pydantic models → `ERP_SCHEMA_CHANGED` on failure.
 6. Business validation (SRS 6.3) → `ERP_DATA_INVALID` on failure. A rule 4 failure updates `erp_links.anomaly_hash`/`anomaly_count` (the third identical one is accepted instead).
 7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries and holidays for days ≥ today (IST); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
