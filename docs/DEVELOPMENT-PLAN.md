@@ -56,7 +56,7 @@ The old repo had a production database password and student records in its publi
 | P0-04 | Treat the old Fernet key as compromised; it is not reused anywhere | — | Noted in DECISIONS.md | 0.1 | Skipped (owner decision) |
 | P0-05 | Tell the ~12 affected students to change their ERP password (their encrypted ERP passwords were in public history) | — | Message sent to each | 0.5 | Skipped (owner decision) |
 | P0-08 | New repo with fresh history (section 4) | — | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Done (fresh history). Rotation in P0-02/P0-03 skipped (owner decision, A-30). New private repo HELP_me_BUNK; old repo not used. 3 Oct 2026: `gitleaks detect --log-opts="--all" -v` on a fresh clone of origin scanned 4 commits, no leaks found |
-| P0-09 | On `main`: add `.gitignore` and `.env.example` next to `docs/` and `CLAUDE.md` | P0-08 | `main` contains only docs and config | 0.2 | Todo |
+| P0-09 | On `main`: add `.gitignore` and `.env.example` next to `docs/` and `CLAUDE.md` | P0-08 | `main` contains only docs and config | 0.2 | Done |
 
 ### Phase 1 — Decisions and ERP discovery (week 1)
 
