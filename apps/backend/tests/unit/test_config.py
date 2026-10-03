@@ -1,0 +1,74 @@
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import ApiSettings, get_settings
+
+
+def test_valid_settings_load() -> None:  # SEC-01
+    settings = get_settings()
+    assert settings.APP_ENV == "dev"
+    assert settings.ERP_CREDENTIAL_MODE == "token_only"
+
+
+@pytest.mark.parametrize("name", ["DATABASE_URL", "SESSION_SECRET", "TELEGRAM_BOT_TOKEN"])
+def test_missing_secret_fails(monkeypatch: pytest.MonkeyPatch, name: str) -> None:  # SEC-01
+    monkeypatch.delenv(name)
+    with pytest.raises(ValidationError) as exc:
+        get_settings()
+    assert name in str(exc.value)
+
+
+@pytest.mark.parametrize("value", ["change-me", "CHANGE-ME", "changeme", "placeholder", "", "  "])
+def test_placeholder_secret_fails(monkeypatch: pytest.MonkeyPatch, value: str) -> None:  # SEC-01
+    monkeypatch.setenv("AUDIT_IP_SALT", value)
+    with pytest.raises(ValidationError) as exc:
+        get_settings()
+    assert "AUDIT_IP_SALT" in str(exc.value)
+
+
+def test_error_message_hides_the_value(monkeypatch: pytest.MonkeyPatch) -> None:  # SEC-01, rule 6
+    monkeypatch.setenv("SESSION_SECRET", "short-but-visible-value")
+    with pytest.raises(ValidationError) as exc:
+        get_settings()
+    assert "SESSION_SECRET" in str(exc.value)
+    assert "short-but-visible-value" not in str(exc.value)
+
+
+def test_short_session_secret_fails(monkeypatch: pytest.MonkeyPatch) -> None:  # SEC-01
+    monkeypatch.setenv("SESSION_SECRET", "a" * 31)
+    with pytest.raises(ValidationError):
+        get_settings()
+
+
+def test_empty_sentry_dsn_allowed_but_placeholder_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # SEC-01
+    monkeypatch.setenv("SENTRY_DSN_API", "")
+    assert get_settings().SENTRY_DSN_API == ""
+    get_settings.cache_clear()
+    monkeypatch.setenv("SENTRY_DSN_API", "change-me")
+    with pytest.raises(ValidationError):
+        get_settings()
+
+
+@pytest.mark.parametrize("prefix", ["postgres://", "postgresql://"])
+def test_database_url_normalised_to_asyncpg(monkeypatch: pytest.MonkeyPatch, prefix: str) -> None:
+    monkeypatch.setenv("DATABASE_URL", prefix + "u:p@db:5432/app")
+    assert get_settings().DATABASE_URL == "postgresql+asyncpg://u:p@db:5432/app"
+
+
+def test_invalid_enum_values_fail(monkeypatch: pytest.MonkeyPatch) -> None:  # SEC-01
+    monkeypatch.setenv("ERP_CREDENTIAL_MODE", "maybe")
+    with pytest.raises(ValidationError):
+        get_settings()
+
+
+def test_api_settings_have_no_erp_private_key_or_url() -> None:  # rule 4, SEC-05
+    fields = set(ApiSettings.model_fields)
+    assert "ERP_SEAL_PRIVATE_KEY" not in fields
+    assert "ERP_BASE_URL" not in fields
+
+
+def test_api_ignores_private_key_in_environment(monkeypatch: pytest.MonkeyPatch) -> None:  # rule 4
+    monkeypatch.setenv("ERP_SEAL_PRIVATE_KEY", "test-private")
+    assert not hasattr(get_settings(), "ERP_SEAL_PRIVATE_KEY")

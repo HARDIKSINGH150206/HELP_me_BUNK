@@ -1,0 +1,76 @@
+"""Process settings from environment variables (ARCHITECTURE §5, §10).
+
+Each process gets only the settings it needs. The API settings have no ERP
+private key and no ERP base URL: the api process never decrypts ERP passwords
+and never calls the ERP (CLAUDE.md hard rule 4). Worker settings are added with
+the workers.
+
+A required value that is missing, empty or a placeholder stops the process at
+startup (SRS SEC-01). Error messages name the variable, never its value.
+"""
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import AfterValidator, Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PLACEHOLDERS = frozenset({"change-me", "changeme", "placeholder", "todo", "xxx"})
+
+
+def _not_placeholder(value: str) -> str:
+    if value.strip().lower() in PLACEHOLDERS or not value.strip():
+        # The message deliberately omits the value.
+        raise ValueError("is missing or still a placeholder")
+    return value
+
+
+Required = Annotated[str, AfterValidator(_not_placeholder)]
+
+
+class CommonSettings(BaseSettings):
+    """Settings every process needs."""
+
+    # Environment variables only (ARCHITECTURE §10); docker compose loads .env for dev.
+    model_config = SettingsConfigDict(
+        extra="ignore",
+        case_sensitive=True,
+        hide_input_in_errors=True,
+    )
+
+    APP_ENV: Literal["dev", "staging", "production"]
+    DATABASE_URL: Required
+    REDIS_URL: Required
+    TZ_DISPLAY: Required = "Asia/Kolkata"
+    # Empty means Sentry is off (no account needed for local dev); a placeholder is rejected.
+    SENTRY_DSN_API: str = ""
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _asyncpg_url(cls, value: str) -> str:
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+asyncpg://" + value.removeprefix(prefix)
+        return value
+
+    @field_validator("SENTRY_DSN_API")
+    @classmethod
+    def _dsn_not_placeholder(cls, value: str) -> str:
+        return value if value == "" else _not_placeholder(value)
+
+
+class ApiSettings(CommonSettings):
+    """Settings for the api process. No ERP private key, no ERP URL (hard rule 4)."""
+
+    APP_ORIGIN: Required
+    SESSION_SECRET: Annotated[Required, Field(min_length=32)]
+    AUDIT_IP_SALT: Required
+    ERP_SEAL_PUBLIC_KEY: Required
+    TELEGRAM_BOT_TOKEN: Required
+    TELEGRAM_WEBHOOK_SECRET: Required
+    ERP_CREDENTIAL_MODE: Literal["token_only", "stored"]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> ApiSettings:
+    return ApiSettings()  # type: ignore[call-arg]  # values come from the environment
