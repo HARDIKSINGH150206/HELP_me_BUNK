@@ -57,7 +57,7 @@ The old repo has a production database password and student records in its publi
 | P0-05 | Tell the ~12 affected students to change their ERP password (their encrypted ERP passwords were in public history) | — | Message sent to each | 0.5 | Todo |
 | P0-06 | Copy the useful knowledge out of the old code into `docs/ERP-CONTRACT.md`: endpoint URLs, request bodies, response field names from `attendance_scraper_v2.py`. **No real values.** The v1 code lives outside this repo (old clone or private archive); this is the next task, and ERP-CONTRACT.md is mostly empty until it's done | — | ERP-CONTRACT.md filled from the old code | 0.5 | Todo |
 | P0-07 | Delete real-data files from the laptop: `local_db*.json`, `help_me_bunk.db`, `cookies.txt`, `user_config.json`, `attendance_2026*.json`, `last_scrape_*`, `attendance_page_debug.png`, `.env*` | P0-06 | Files gone; nothing in Trash | 0.1 | Todo |
-| P0-08 | Clean the history (option A or B in section 4) | P0-02, P0-03, P0-06 | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Done: old repo made private; new repo HELP_me_BUNK created with fresh history (Option B) |
+| P0-08 | Clean the history (option A or B in section 4) | P0-02, P0-03, P0-06 | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Done (history), pending P0-02/P0-03 rotation. Option B: old repo HELP-me-BUNK kept private as an archive; new private repo HELP_me_BUNK created with fresh history. 3 Oct 2026: `gitleaks detect --log-opts="--all" -v` on a fresh clone of origin scanned 4 commits, no leaks found |
 | P0-09 | On `main`: one commit removing all v1 code; add `docs/`, `CLAUDE.md`, `.gitignore`, `.env.example` | P0-08 | `main` contains only docs and config | 0.2 | Todo |
 
 ### Phase 1 — Decisions and ERP discovery (week 1)
@@ -167,13 +167,13 @@ Do P9-01 (provisioning staging and production) at the start of this phase; P8-05
 | P9-01 | Provision VPS + managed Postgres, DNS, certbot, secrets, staging and production compose projects, `deploy.yml` | P1-03, P2-07 | Staging auto-deploys from `main`; production deploys from tags | 1.5 | Todo |
 | P9-02 | Production smoke test with your own ERP account (the only real-ERP use before launch) | P9-01, all of P4–P7 | Link, sync, bot answers correct | 0.5 | Todo |
 | P9-03 | Soft launch: 20–50 students for one week; watch alerts and sync success | P9-02, P8-* | One week with no data-integrity bug; sync success ≥ 98% | 5 | Todo |
-| P9-04 | Launch review against PRD §12 and the checklist below; make the repo public again if wanted | P9-03, D-02 | Checklist complete | 0.5 | Todo |
+| P9-04 | Launch review against PRD §12 and the checklist below; make `HELP_me_BUNK` public if wanted (never the old `HELP-me-BUNK` archive) | P9-03, D-02 | Checklist complete | 0.5 | Todo |
 
-## 4. Resetting the same repo (P0-08)
+## 4. Resetting the repo (P0-08)
 
-Both options keep the same repo name and URL. **Rotate first (P0-02, P0-03); cleaning history does not undo the leak.**
+**Rotate first (P0-02, P0-03); a clean history does not undo the leak.** Option B was used (3 Oct 2026). Option A is kept for reference only.
 
-**Option A — Purge the history, keep stars and issues**
+**Option A — Purge the history in place (not used)**
 
 ```bash
 # fresh mirror clone, outside your working copy
@@ -191,13 +191,26 @@ git push --force --mirror
 
 Then ask GitHub Support to remove cached views and pull-request refs that still point at old commits, and delete any forks you control. Everyone (including you) must re-clone.
 
-**Option B — Delete and recreate with the same name (cleanest)**
+**Option B — Archive the old repo, start a new one (used)**
 
-1. Clone the old repo once into a private archive repo (for reference only; never make it public).
-2. Delete `HARDIKSINGH150206/HELP-me-BUNK` on GitHub.
-3. Create a new repo with the same name and push the new `main` (docs + config only).
+1. Keep the old repo `HARDIKSINGH150206/HELP-me-BUNK` **private** as an offline archive. Never make it public again. Delete it once P0-06 has copied what is needed into ERP-CONTRACT.md.
+2. Create the new private repo `HARDIKSINGH150206/HELP_me_BUNK` with fresh history (docs and config only) and push the new `main`.
+3. Run gitleaks on a fresh clone of the new repo.
 
-Stars, issues and the commit graph are lost; nothing old remains on GitHub.
+```bash
+# new repo: fresh history, docs + config only
+git remote add origin https://github.com/HARDIKSINGH150206/HELP_me_BUNK.git
+git push -u origin main
+
+# check the full history on a fresh clone, then remove it
+git clone https://github.com/HARDIKSINGH150206/HELP_me_BUNK.git hmb-scan
+gitleaks detect --source hmb-scan --log-opts="--all" -v   # must report no leaks
+rm -rf hmb-scan
+
+# after P0-06: delete HARDIKSINGH150206/HELP-me-BUNK (GitHub → Settings → Danger Zone)
+```
+
+Nothing old is public. Old stars, issues and commits exist only in the private archive until it is deleted.
 
 After either option, P0-09 makes `main` docs-only, and Phase 2 builds the new code on top.
 
