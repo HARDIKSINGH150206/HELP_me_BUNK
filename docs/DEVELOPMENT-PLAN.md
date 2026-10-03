@@ -50,14 +50,14 @@ The old repo has a production database password and student records in its publi
 
 | ID | Task | Depends on | Done when | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P0-01 | Make the GitHub repo **private** for now | — | Repo visibility is private | 0.1 | Todo |
+| P0-01 | Make the GitHub repo **private** for now | — | Repo visibility is private | 0.1 | Done: old repo made private; new repo HELP_me_BUNK created with fresh history (Option B) |
 | P0-02 | MongoDB Atlas: change the leaked user's password, check access logs since Feb 2026 for unknown IPs, then delete the database user and the cluster (we are moving to Postgres; old data is not migrated) | — | Old URI fails to connect; cluster deleted | 0.5 | Todo |
 | P0-03 | Telegram: revoke the old bot token in @BotFather and create a new one (store it only in a password manager) | — | Old token returns 401 from the Bot API | 0.1 | Todo |
 | P0-04 | Treat the old Fernet key as compromised; it is not reused anywhere | — | Noted in DECISIONS.md | 0.1 | Todo |
 | P0-05 | Tell the ~12 affected students to change their ERP password (their encrypted ERP passwords were in public history) | — | Message sent to each | 0.5 | Todo |
 | P0-06 | Copy the useful knowledge out of the old code into `docs/ERP-CONTRACT.md`: endpoint URLs, request bodies, response field names from `attendance_scraper_v2.py`. **No real values.** The v1 code lives outside this repo (old clone or private archive); this is the next task, and ERP-CONTRACT.md is mostly empty until it's done | — | ERP-CONTRACT.md filled from the old code | 0.5 | Todo |
 | P0-07 | Delete real-data files from the laptop: `local_db*.json`, `help_me_bunk.db`, `cookies.txt`, `user_config.json`, `attendance_2026*.json`, `last_scrape_*`, `attendance_page_debug.png`, `.env*` | P0-06 | Files gone; nothing in Trash | 0.1 | Todo |
-| P0-08 | Clean the history (option A or B in section 4) | P0-02, P0-03, P0-06 | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Todo |
+| P0-08 | Clean the history (option A or B in section 4) | P0-02, P0-03, P0-06 | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Done: old repo made private; new repo HELP_me_BUNK created with fresh history (Option B) |
 | P0-09 | On `main`: one commit removing all v1 code; add `docs/`, `CLAUDE.md`, `.gitignore`, `.env.example` | P0-08 | `main` contains only docs and config | 0.2 | Todo |
 
 ### Phase 1 — Decisions and ERP discovery (week 1)
