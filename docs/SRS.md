@@ -225,14 +225,14 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 | BR-07 | **One class** = one separate block on the ERP calendar, whatever its length. Two separate blocks of the same subject = 2. |
 | BR-08 | **Remaining `R`** = that subject's class blocks (`calendar_entries`) with start after now (IST) and on or before the semester end date, excluding days in `holidays`. |
 | BR-09 | **Skips left this semester:** `v = 2000·(P + R) − a·(T + R)`. If `v < 0`: `CANNOT_RECOVER`. Else `min(R, ⌊v / 2000⌋)`. |
-| BR-10 | **Simulate skipping `k` classes:** result is `(P, T + k)`; report BR-03/04 on it and BR-06 for recovery. Recovery is "possible this semester" if `must_attend ≤ R − k`. |
+| BR-10 | **Simulate skipping `k` classes:** result is `(P, T + k)`; report BR-03/04 on it and BR-06 for recovery. Recovery is "possible this semester" if `must_attend ≤ R − k`. Skipping more than `R` classes (`k > R`) is rejected; the web UI and the bot cap the count at `R`. If `R` is unknown (subject not on the calendar), recovery is reported as unknown. |
 | BR-11 | **Today marking:** for a subject with classes `c1..cn` today (in time order), `ci` is safe to skip if skipping `c1..ci` keeps BR-02 true. |
 | BR-12 | **Leave plan:** for each subject, `k` = its class blocks in `[from, to]`; apply BR-10. |
 | BR-13 | `P` and `T` always come from the ERP attendance data. The calendar is used only to count future classes. |
 | BR-14 | All dates and "today" are in Asia/Kolkata. Timestamps are stored in UTC. |
 | BR-15 | Data is **stale** when `synced_at` is more than 6 hours old. |
 
-**Required calculator tests** (all must pass): the 74.95/74.94 boundary at T = 2000 and T = 40; `T = 0`; `P = T`; `P > T` rejected; `R = 0`; worked examples below; and a brute-force property test comparing BR-02/05/06/09 against step-by-step simulation for every `P ≤ T < 80`, `R < 25`, `t ∈ {50, 55, …, 95}` (every multiple of 5 from 50 to 95).
+**Required calculator tests** (all must pass): the 74.95/74.94 boundary at T = 2000 and T = 10000; `T = 0`; `P = T`; `P > T` rejected; `R = 0`; worked examples below; and a brute-force property test comparing BR-02/05/06/09 against step-by-step simulation for every `P ≤ T < 80`, `R < 25`, `t ∈ {50, 55, …, 95}` (every multiple of 5 from 50 to 95).
 
 | P/T | Display | Status | Can skip now | Must attend |
 | --- | --- | --- | --- | --- |
