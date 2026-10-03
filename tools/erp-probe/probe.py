@@ -2,39 +2,46 @@
 # requires-python = ">=3.12"
 # dependencies = ["httpx"]
 # ///
-"""ERP structure probe (task P1-05).
+"""ERP structure probe (task P1-05; see docs/ERP-CONTRACT.md).
 
 Run by hand by the owner, with their own ERP account only (CLAUDE.md hard
-rule 2). It logs in, calls the endpoints you name, and prints ONLY the JSON
-structure: field names, types, nesting and array lengths. It never prints
-values, tokens, IDs or response bodies. Review the output before copying
-anything into docs/ERP-CONTRACT.md.
+rule 2). It follows the ERP call chain:
+
+    1. POST {auth}/api/authenticate                         -> token, user_id
+    2. GET  {api}/api/student/getStudentDetailsBasedOnAuidAndStrudentId?auid={auid}
+                                                            -> student_id, attendance_id, semester
+    3. GET  {api}/api/academic/students/{student_id}/courses
+    4. GET  {api}/api/student/getAttendanceData/{student_id}/{attendance_id}/{semester}
+    5. GET  {api}/api/academic/timeTableDetailsOfStudentOrEmployeeForMobile
+                 ?student_id={student_id}&year={YYYY}&month={M}
+    6. GET  {api}/api/academic/timetable/{student_id}?date={YYYY-MM-DD}
+
+and prints ONLY structure: field names, types, nesting and array lengths.
+It never prints values, the token, IDs, the auid or filled-in URLs. Review
+the output before copying anything into docs/ERP-CONTRACT.md.
 
 If the login asks for a CAPTCHA, OTP or device verification, the probe stops.
 Do not try to get around it; record it under decision D-07.
 
-Usage (structure of the login response plus each endpoint):
+Usage:
 
-    uv run tools/erp-probe/probe.py --base-url https://<erp host> \
-        --contact <url or email for the User-Agent> \
-        /api/academic/students/{userId}/studentAttendance \
-        /api/academic/students/{userId}/courses
+    uv run tools/erp-probe/probe.py --contact <url or email for the User-Agent>
 
-Token lifetime (P1-06): re-call one endpoint every 15 minutes until a 401:
+The field holding each ID is found by name where possible (for example
+`studentId` or `student_id`). The attendance ID can't be guessed: the first
+run lists candidate field names; run again with --attendance-id-field.
 
-    uv run tools/erp-probe/probe.py --base-url https://<erp host> \
-        --contact <...> --token-lifetime /api/academic/students/{userId}/courses
+Token lifetime (P1-06): re-call the courses endpoint every 15 minutes until a 401:
 
-`{userId}` in a path is replaced with the user ID from the login response
-(see --user-id-field); the ID itself is never printed. The pre-update login
-shape (POST /api/authenticate, JSON username/password, "token", "userId") is
-the default and is unverified; override it with the --login-* flags.
+    uv run tools/erp-probe/probe.py --contact <...> --token-lifetime
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import getpass
+import logging
 import os
 import re
 import sys
@@ -45,10 +52,26 @@ from urllib.parse import quote
 
 import httpx
 
-VERSION = "0.1"
+VERSION = "0.2"
+DEFAULT_AUTH_URL = "https://system-ap-south-1-lb.acerp.api.backend.acharyaerptech.in"
+DEFAULT_API_URL = "https://system-ap-south-1.student.api.backend.acharyaerptech.in"
 CONNECT_TIMEOUT_S = 5.0
 READ_TIMEOUT_S = 20.0
 DELAY_BETWEEN_CALLS_S = 1.0
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+LOGIN_PATH = "/api/authenticate"
+DETAILS_PATH = "/api/student/getStudentDetailsBasedOnAuidAndStrudentId"
+COURSES_PATH = "/api/academic/students/{student_id}/courses"
+ATTENDANCE_PATH = "/api/student/getAttendanceData/{student_id}/{attendance_id}/{semester}"
+MONTH_PATH = "/api/academic/timeTableDetailsOfStudentOrEmployeeForMobile"
+DAY_PATH = "/api/academic/timetable/{student_id}"
+
+# Field names tried when no --*-field flag is given (compared lowercase, without "_").
+TOKEN_NAMES = ("token", "accesstoken", "jwt", "idtoken", "authtoken")
+USER_ID_NAMES = ("userid", "uid")
+STUDENT_ID_NAMES = ("studentid", "stdid")
+SEMESTER_NAMES = ("semester", "currentsemester", "currentsem", "sem", "semesterno")
 
 # Field names that suggest the login wants an extra verification step (D-07).
 VERIFICATION_WORDS = ("captcha", "otp", "mfa", "2fa", "twofactor", "two_factor",
@@ -68,7 +91,7 @@ STRING_HINTS = (
 )
 
 
-# --- Structure extraction (never keeps a value) ------------------------------
+# --- Structure extraction (never keeps a value) ----------------------------------
 
 @dataclass
 class Shape:
@@ -152,7 +175,7 @@ def describe(shape: Shape) -> str:
             if shape.min_len == shape.max_len:
                 parts.append(f"array[len {shape.min_len}]")
             else:
-                parts.append(f"array[len {shape.min_len}–{shape.max_len}]")
+                parts.append(f"array[len {shape.min_len}-{shape.max_len}]")
         else:
             parts.append(t)
     return " | ".join(parts)
@@ -184,16 +207,67 @@ def field_names(shape: Shape) -> set[str]:
     return names
 
 
-def get_path(data: Any, path: str) -> Any:
-    """Read a dotted path such as "data.token" from parsed JSON."""
-    for part in path.split("."):
-        if not isinstance(data, dict) or part not in data:
+# --- Finding values by field name (values stay in memory, never printed) ---------
+
+def _norm(name: str) -> str:
+    return name.lower().replace("_", "").replace("-", "")
+
+
+def scalar_fields(data: Any, path: str = "") -> list[tuple[str, str, Any]]:
+    """All scalar (str/int) leaves as (display path, raw key, value)."""
+    out: list[tuple[str, str, Any]] = []
+    if isinstance(data, dict):
+        for key, value in data.items():
+            p = f"{path}.{display_key(str(key))}" if path else display_key(str(key))
+            if isinstance(value, (dict, list)):
+                out += scalar_fields(value, p)
+            elif isinstance(value, (str, int)) and not isinstance(value, bool):
+                out.append((p, str(key), value))
+    elif isinstance(data, list):
+        for item in data:
+            out += scalar_fields(item, f"{path}[]")
+    return out
+
+
+def get_dotted(data: Any, path: str) -> Any:
+    """Read a dotted path as the probe prints it, e.g. "data[].studentId" ([] = first
+    element), or with explicit list indexes, e.g. "data.0.studentId"."""
+    for part in path.replace("[]", ".0").split("."):
+        if isinstance(data, list) and part.isdigit() and int(part) < len(data):
+            data = data[int(part)]
+        elif isinstance(data, dict) and part in data:
+            data = data[part]
+        else:
             return None
-        data = data[part]
     return data
 
 
-# --- HTTP ----------------------------------------------------------------------
+def pick(data: Any, label: str, flag: str | None, names: tuple[str, ...]) -> str | None:
+    """Find one scalar by --flag (dotted path or field name) or by known names.
+
+    Prints only which field was used, never the value."""
+    if data is None:
+        return None
+    if flag and ("." in flag or "[]" in flag):
+        value = get_dotted(data, flag)
+        found = [(flag, flag, value)] if isinstance(value, (str, int)) and value != "" else []
+    else:
+        wanted = (_norm(flag),) if flag else names
+        found = [f for f in scalar_fields(data) if _norm(f[1]) in wanted and f[2] != ""]
+    paths = sorted({f[0] for f in found})
+    if not found:
+        print(f"   {label}: no matching field found"
+              + (f" for --{label.replace('_', '-')}-field '{flag}'" if flag else ""))
+        return None
+    if len(paths) > 1:
+        print(f"   {label}: several candidate fields ({', '.join(paths)}); "
+              f"choose one with --{label.replace('_', '-')}-field <dotted path>")
+        return None
+    print(f"   {label}: using field `{paths[0]}`")
+    return str(found[0][2])
+
+
+# --- HTTP ---------------------------------------------------------------------------
 
 def print_response(label: str, resp: httpx.Response) -> Any:
     """Print status, content type, header names and JSON structure. Returns the
@@ -210,31 +284,46 @@ def print_response(label: str, resp: httpx.Response) -> Any:
     return data
 
 
-def call(client: httpx.Client, method: str, path: str, **kwargs: Any) -> httpx.Response | None:
+def call(client: httpx.Client, method: str, url: str, label: str, **kwargs: Any) -> httpx.Response | None:
     try:
-        return client.request(method, path, **kwargs)
+        return client.request(method, url, **kwargs)
     except httpx.HTTPError as exc:
-        # The exception text can contain the full URL (with the user ID); print the type only.
-        print(f"\n== {method} request failed: {type(exc).__name__}")
+        # Exception text can contain the full URL (with IDs or the auid); print the type only.
+        print(f"\n== {label} failed: {type(exc).__name__}")
         return None
 
 
-def login(client: httpx.Client, args: argparse.Namespace) -> tuple[str | None, str | None]:
-    """Log in. Returns (token, user_id); both stay in memory and are never printed."""
+def fill(template: str, **values: str) -> str:
+    return template.format(**{k: quote(v, safe="") for k, v in values.items()})
+
+
+@dataclass
+class Ids:
+    token: str | None = None
+    user_id: str | None = None
+    student_id: str | None = None
+    attendance_id: str | None = None
+    semester: str | None = None
+
+
+def login(client: httpx.Client, args: argparse.Namespace) -> tuple[Ids, str]:
+    """Step 1. Returns the IDs found and the auid; nothing here is printed."""
     username = getpass.getpass("ERP username (hidden): ")
     password = getpass.getpass("ERP password (hidden): ")
+    auid = getpass.getpass("auid / roll number (hidden; Enter = same as username): ") \
+        if args.ask_auid else ""
+    auid = auid or username
     body = {args.login_user_field: username, args.login_pass_field: password}
-    if args.login_form:
-        resp = call(client, "POST", args.login_path, data=body)
-    else:
-        resp = call(client, "POST", args.login_path, json=body)
+    label = f"1. POST {{auth}}{LOGIN_PATH}"
+    url = args.auth_url + LOGIN_PATH
+    resp = (call(client, "POST", url, label, data=body) if args.login_form
+            else call(client, "POST", url, label, json=body))
     del username, password, body
-
     if resp is None:
         sys.exit(1)
-    data = print_response(f"POST {args.login_path}", resp)
-    print(f"   cookies set: {len(client.cookies)}")
 
+    data = print_response(label, resp)
+    print(f"   cookies set: {len(client.cookies)}")
     names = {n.lower() for n in field_names(shape_of(data))} if data is not None else set()
     asks_verification = sorted(n for n in names if any(w in n for w in VERIFICATION_WORDS))
 
@@ -243,121 +332,169 @@ def login(client: httpx.Client, args: argparse.Namespace) -> tuple[str | None, s
               "Record this status and the structure above as the wrong-credentials case.")
         sys.exit(2)
 
-    token = get_path(data, args.token_field)
-    user_id = get_path(data, args.user_id_field)
-    token = token if isinstance(token, str) and token else None
-    user_id = str(user_id) if isinstance(user_id, (str, int)) and str(user_id) else None
+    ids = Ids()
+    ids.token = pick(data, "token", args.token_field, TOKEN_NAMES)
+    ids.user_id = pick(data, "user_id", args.user_id_field, USER_ID_NAMES)
 
-    if token is None and asks_verification:
+    if ids.token is None and asks_verification:
         print("\nThe login response mentions extra verification "
               f"({', '.join(asks_verification)}). Stopping: do not bypass it. "
               "Record this under decision D-07.")
         sys.exit(3)
     if asks_verification:
         print(f"\nNote: field names suggest verification ({', '.join(asks_verification)}). "
-              "Check whether the ERP is asking for more than a password (D-07).")
-    if token is None and not args.cookie_auth:
-        hints = sorted(n for n in names if any(w in n for w in ("token", "jwt", "access", "auth")))
-        print(f"\nNo string at --token-field '{args.token_field}'."
-              + (f" Candidate field names: {', '.join(hints)}." if hints else "")
-              + (" Cookies were set; try --cookie-auth." if len(client.cookies) else "")
+              "Check whether the ERP asks for more than a password (D-07).")
+    if ids.token is None and not args.cookie_auth:
+        print("\nNo token found. Re-run with --token-field <dotted path>"
+              + (", or --cookie-auth since cookies were set." if len(client.cookies) else ".")
               + (" The body was not JSON, which may be a login page (D-07)." if data is None else ""))
         sys.exit(4)
-    if user_id is None:
-        print(f"\nNo user ID at --user-id-field '{args.user_id_field}'; "
-              "paths containing {userId} will be skipped.")
-    return token, user_id
+    return ids, auid
 
 
-def resolve(path: str, user_id: str | None) -> str | None:
-    if "{userId}" not in path:
-        return path
-    if user_id is None:
-        return None
-    return path.replace("{userId}", quote(user_id, safe=""))
+def student_details(client: httpx.Client, args: argparse.Namespace, ids: Ids, auid: str) -> None:
+    """Step 2: read student_id, attendance_id and semester. Prints field names only."""
+    label = f"2. GET {{api}}{DETAILS_PATH}?auid={{auid}}"
+    resp = call(client, "GET", args.api_url + DETAILS_PATH, label, params={"auid": auid})
+    if resp is None:
+        return
+    data = print_response(label, resp)
+    hint_auth(resp)
+    ids.student_id = pick(data, "student_id", args.student_id_field, STUDENT_ID_NAMES)
+    ids.semester = pick(data, "semester", args.semester_field, SEMESTER_NAMES)
+    if args.attendance_id_field:
+        ids.attendance_id = pick(data, "attendance_id", args.attendance_id_field, ())
+    elif data is not None:
+        candidates = sorted({p for p, key, _ in scalar_fields(data)
+                             if "id" in _norm(key) and _norm(key) not in STUDENT_ID_NAMES})
+        print("   attendance_id: can't be guessed. Candidate fields: "
+              + (", ".join(candidates) if candidates else "(none with 'id' in the name)")
+              + ". Re-run with --attendance-id-field <dotted path>.")
 
 
-# --- Modes -----------------------------------------------------------------------
+def hint_auth(resp: httpx.Response) -> None:
+    if resp.status_code in (401, 403):
+        print("   Data call rejected. The auth header may not be 'Authorization: Bearer'; "
+              "try --auth-scheme or --cookie-auth.")
 
-def probe_endpoints(client: httpx.Client, paths: list[str], user_id: str | None) -> None:
-    for path in paths:
-        real = resolve(path, user_id)
-        if real is None:
-            print(f"\n== GET {path} skipped (no user ID)")
-            continue
-        time.sleep(DELAY_BETWEEN_CALLS_S)
-        resp = call(client, "GET", real)
-        if resp is not None:
-            print_response(f"GET {path}", resp)  # label uses the template, not the real ID
+
+def get_step(client: httpx.Client, label: str, url: str, params: dict[str, str] | None = None) -> None:
+    time.sleep(DELAY_BETWEEN_CALLS_S)
+    resp = call(client, "GET", url, label, params=params)
+    if resp is not None:
+        print_response(label, resp)
+        hint_auth(resp)
+
+
+def data_calls(client: httpx.Client, args: argparse.Namespace, ids: Ids) -> None:
+    """Steps 3-6. Labels use templates; filled-in URLs are never printed."""
+    if ids.student_id is None:
+        print("\nSteps 3-6 skipped: no student_id.")
+        return
+    sid = ids.student_id
+    get_step(client, "3. GET {api}" + COURSES_PATH, args.api_url + fill(COURSES_PATH, student_id=sid))
+
+    if ids.attendance_id is None or ids.semester is None:
+        print("\n== 4. attendance skipped: needs attendance_id and semester")
+    else:
+        path = fill(ATTENDANCE_PATH, student_id=sid, attendance_id=ids.attendance_id,
+                    semester=ids.semester)
+        get_step(client, "4. GET {api}" + ATTENDANCE_PATH, args.api_url + path)
+
+    year, month = args.month
+    get_step(client, f"5. GET {{api}}{MONTH_PATH}?student_id={{student_id}}&year={year}&month={month}",
+             args.api_url + MONTH_PATH,
+             params={"student_id": sid, "year": str(year), "month": str(month)})
+
+    get_step(client, f"6. GET {{api}}{DAY_PATH}?date={args.date}",
+             args.api_url + fill(DAY_PATH, student_id=sid), params={"date": args.date})
 
 
 def minutes(seconds: float) -> str:
     return f"{seconds / 60:.0f} min"
 
 
-def token_lifetime(client: httpx.Client, path: str, user_id: str | None,
-                   interval_s: int, max_hours: float) -> None:
-    real = resolve(path, user_id)
-    if real is None:
-        sys.exit(f"{path} needs {{userId}}, but the login gave no user ID.")
-    start = time.monotonic()
+def token_lifetime(client: httpx.Client, args: argparse.Namespace, ids: Ids, start: float) -> None:
+    """P1-06: re-call courses every --interval seconds until a 401."""
+    if ids.student_id is None:
+        sys.exit("--token-lifetime needs student_id from step 2.")
+    url = args.api_url + fill(COURSES_PATH, student_id=ids.student_id)
     last_ok: float | None = None
-    print(f"\nToken lifetime: GET {path} every {interval_s // 60} min, "
-          f"for up to {max_hours:g} h. Ctrl+C stops and prints the result.")
+    print(f"\nToken lifetime: GET {{api}}{COURSES_PATH} every {args.interval // 60} min, "
+          f"for up to {args.max_hours:g} h. Ctrl+C stops and prints the result.")
     try:
         while True:
             elapsed = time.monotonic() - start
-            resp = call(client, "GET", real)
+            resp = call(client, "GET", url, "courses")
             status = resp.status_code if resp is not None else "error"
-            print(f"   {time.strftime('%H:%M')}  +{minutes(elapsed)}  HTTP {status}", flush=True)
+            print(f"   {time.strftime('%H:%M')}  +{minutes(elapsed)} since login  HTTP {status}",
+                  flush=True)
             if resp is not None and resp.status_code == 401:
                 if last_ok is None:
-                    print("\nFirst call already returned 401; the token never worked for this path.")
+                    print("\nFirst call already returned 401; the token never worked here.")
                 else:
                     print(f"\nToken lifetime is between {minutes(last_ok)} and {minutes(elapsed)}. "
                           "Set ERP_TOKEN_TTL_SECONDS to the lower bound minus 5 minutes.")
                 return
             if resp is not None and 200 <= resp.status_code < 300:
                 last_ok = elapsed
-            if elapsed + interval_s > max_hours * 3600:
-                print(f"\nNo 401 within {max_hours:g} h; lifetime is at least "
+            if elapsed + args.interval > args.max_hours * 3600:
+                print(f"\nNo 401 within {args.max_hours:g} h; lifetime is at least "
                       f"{minutes(last_ok or 0)}.")
                 return
-            time.sleep(interval_s)
+            time.sleep(args.interval)
     except KeyboardInterrupt:
         print(f"\nStopped. Last success at +{minutes(last_ok or 0)}; no 401 seen yet.")
 
 
-# --- Entry point -------------------------------------------------------------------
+# --- Entry point ------------------------------------------------------------------------
+
+def parse_month(value: str) -> tuple[int, int]:
+    try:
+        d = dt.datetime.strptime(value, "%Y-%m")
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("use YYYY-MM") from exc
+    return d.year, d.month
+
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Print the JSON structure of ERP responses (never values).")
-    p.add_argument("paths", nargs="*", help="GET paths to probe; {userId} is filled from the login")
-    p.add_argument("--base-url", default=os.environ.get("ERP_BASE_URL"),
-                   help="ERP base URL (default: $ERP_BASE_URL)")
+    today = dt.datetime.now(IST).date()
+    p = argparse.ArgumentParser(description="Print the structure of ERP responses (never values).")
     p.add_argument("--contact", required=True,
                    help="contact URL or email put in the User-Agent, as ERP-CONTRACT.md requires")
-    p.add_argument("--login-path", default="/api/authenticate")
+    p.add_argument("--auth-url", default=os.environ.get("ERP_AUTH_URL", DEFAULT_AUTH_URL))
+    p.add_argument("--api-url", default=os.environ.get("ERP_API_URL", DEFAULT_API_URL))
+    p.add_argument("--ask-auid", action="store_true",
+                   help="ask for the auid separately (default: same as the username)")
     p.add_argument("--login-user-field", default="username")
     p.add_argument("--login-pass-field", default="password")
     p.add_argument("--login-form", action="store_true", help="send the login as a form, not JSON")
-    p.add_argument("--token-field", default="token", help="dotted path to the token in the login JSON")
-    p.add_argument("--user-id-field", default="userId", help="dotted path to the user ID in the login JSON")
+    p.add_argument("--token-field", help="field name or dotted path of the token in the login JSON")
+    p.add_argument("--user-id-field", help="field name or dotted path of the user ID")
+    p.add_argument("--student-id-field", help="field name or dotted path in student details")
+    p.add_argument("--attendance-id-field", help="field name or dotted path in student details")
+    p.add_argument("--semester-field", help="field name or dotted path in student details")
     p.add_argument("--auth-scheme", default="Bearer")
     p.add_argument("--cookie-auth", action="store_true",
                    help="authenticate with the login cookies instead of a token header")
-    p.add_argument("--token-lifetime", metavar="PATH",
-                   help="re-call PATH every --interval seconds until it returns 401")
+    p.add_argument("--month", type=parse_month, default=(today.year, today.month),
+                   help="month for the calendar call, YYYY-MM (default: this month, IST)")
+    p.add_argument("--date", default=today.isoformat(),
+                   help="day for the timetable call, YYYY-MM-DD (default: today, IST)")
+    p.add_argument("--token-lifetime", action="store_true",
+                   help="re-call courses every --interval seconds until it returns 401")
     p.add_argument("--interval", type=int, default=900, help="seconds between calls (default 900)")
     p.add_argument("--max-hours", type=float, default=24.0)
     p.add_argument("--allow-http", action="store_true", help="allow http:// (only for tools/mock-erp)")
     args = p.parse_args()
-    if not args.base_url:
-        p.error("--base-url or ERP_BASE_URL is required")
-    if not args.base_url.startswith("https://") and not args.allow_http:
-        p.error("the base URL must use https:// (use --allow-http only for the mock ERP)")
-    if not args.paths and not args.token_lifetime:
-        p.error("give at least one path, or --token-lifetime PATH")
+    for name in ("auth_url", "api_url"):
+        url = getattr(args, name)
+        if not url.startswith("https://") and not args.allow_http:
+            p.error(f"--{name.replace('_', '-')} must use https:// "
+                    "(use --allow-http only for the mock ERP)")
+        setattr(args, name, url.rstrip("/"))
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", args.date):
+        p.error("--date must be YYYY-MM-DD")
     if args.interval < 60:
         p.error("--interval must be at least 60 seconds")
     return args
@@ -365,19 +502,27 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    # httpx logs full URLs (with IDs and the auid) at INFO; keep its loggers quiet.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     user_agent = f"HELP-me-BUNK-erp-probe/{VERSION} (+{args.contact})"
     timeout = httpx.Timeout(READ_TIMEOUT_S, connect=CONNECT_TIMEOUT_S)
-    print("Structure only: no values, tokens or IDs are printed. Review before committing anything.")
-    with httpx.Client(base_url=args.base_url, timeout=timeout, verify=True,
-                      follow_redirects=False, headers={"User-Agent": user_agent}) as client:
-        token, user_id = login(client, args)
-        if token is not None and not args.cookie_auth:
-            client.headers["Authorization"] = f"{args.auth_scheme} {token}"
-        del token
+    print("Structure only: no values, tokens, IDs or the auid are printed. "
+          "Review before committing anything.")
+    with httpx.Client(timeout=timeout, verify=True, follow_redirects=False,
+                      headers={"User-Agent": user_agent}) as client:
+        start = time.monotonic()
+        ids, auid = login(client, args)
+        if ids.token is not None and not args.cookie_auth:
+            client.headers["Authorization"] = f"{args.auth_scheme} {ids.token}"
+        ids.token = None
+        time.sleep(DELAY_BETWEEN_CALLS_S)
+        student_details(client, args, ids, auid)
+        del auid
         if args.token_lifetime:
-            token_lifetime(client, args.token_lifetime, user_id, args.interval, args.max_hours)
+            token_lifetime(client, args, ids, start)
         else:
-            probe_endpoints(client, args.paths, user_id)
+            data_calls(client, args, ids)
 
 
 if __name__ == "__main__":
