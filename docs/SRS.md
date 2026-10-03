@@ -76,7 +76,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: without `consent: true` the API returns 422 `CONSENT_REQUIRED`.
 - **ERP-02** (must) The API never sends the ERP password to the ERP itself. It encrypts the password with the worker's public key (sealed box), enqueues a `link_erp` job with only the ciphertext, and returns `202 {job_id}`.
   Verify: the queued job payload contains no plaintext password (test inspects Redis).
-- **ERP-03** (must) The worker logs in to the ERP. On success it stores `erp_username`, the ERP's user ID (as a string) and `status = active`, caches the ERP token, and runs a first sync in the same job.
+- **ERP-03** (must) The worker logs in to the ERP. On success it stores `erp_username`, the ERP's user ID (as a string), the ERP `student_id` and semester (A-33) and `status = active`, caches the ERP token, and runs a first sync in the same job.
   Verify: integration test with the mock ERP; `GET /erp/link` shows `active` and `GET /attendance` returns subjects.
 - **ERP-04** (must) Wrong ERP credentials end the job with `ERP_AUTH_INVALID`. Nothing is stored.
   Verify: mock ERP 401; no `erp_links` row exists.
@@ -335,7 +335,7 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 
 ### 8.4 Privacy
 
-- **PRIV-01** Collect from the ERP only: ERP user ID, course codes and names, attendance counts, semester dates, holidays and class blocks.
+- **PRIV-01** Collect from the ERP only: ERP user ID, ERP `student_id` and semester (internal identifiers, never shown or logged), course codes and names, attendance counts, semester dates, holidays and class blocks. Every other field the ERP returns (for example, the personal details in the student-details response) is discarded on parse.
 - **PRIV-02** A privacy notice at `/privacy` states what is collected, why, retention, and how to export or delete.
 - **PRIV-03** A written breach-response plan exists before launch (owner, steps, who is told, within 72 hours).
 
