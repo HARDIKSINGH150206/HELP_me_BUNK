@@ -60,7 +60,7 @@ class CommonSettings(BaseSettings):
 
 
 class ApiSettings(CommonSettings):
-    """Settings for the api process. No ERP private key, no ERP URL (hard rule 4)."""
+    """Settings for the api process. No ERP private key, no ERP URLs (hard rule 4)."""
 
     APP_ORIGIN: Required
     SESSION_SECRET: Annotated[Required, Field(min_length=32)]
