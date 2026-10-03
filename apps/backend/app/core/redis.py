@@ -1,0 +1,32 @@
+"""Redis client (ARCHITECTURE §7). Sessions, rate limits and locks arrive later."""
+
+import asyncio
+
+from redis.asyncio import Redis
+
+from app.core.config import get_settings
+
+_client: Redis | None = None
+
+
+def get_redis() -> Redis:
+    global _client
+    if _client is None:
+        _client = Redis.from_url(get_settings().REDIS_URL, decode_responses=True)
+    return _client
+
+
+async def ping_redis(within_s: float = 1.0) -> bool:
+    """True if Redis answers PING within `within_s` seconds (SRS OPS-02)."""
+    try:
+        async with asyncio.timeout(within_s):
+            return bool(await get_redis().ping())
+    except Exception:
+        return False
+
+
+async def close_redis() -> None:
+    global _client
+    if _client is not None:
+        await _client.aclose()
+        _client = None

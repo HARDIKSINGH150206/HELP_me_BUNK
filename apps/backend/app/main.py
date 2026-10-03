@@ -1,0 +1,42 @@
+"""api entrypoint: `uvicorn app.main:create_app --factory` (ARCHITECTURE §4, §14)."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.api import health
+from app.core.config import get_settings
+from app.core.errors import register_error_handlers
+from app.core.logging import RequestIdMiddleware, configure_logging
+from app.core.redis import close_redis
+from app.db.engine import dispose_engine
+
+API_PREFIX = "/api/v1"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    await dispose_engine()
+    await close_redis()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()  # fails here, at startup, on a missing or placeholder value
+    configure_logging()
+
+    is_dev = settings.APP_ENV == "dev"
+    app = FastAPI(
+        title="HELP-me-BUNK API",
+        debug=False,
+        # Interactive docs only in dev (SRS SEC-07, ARCHITECTURE §12).
+        docs_url="/docs" if is_dev else None,
+        redoc_url="/redoc" if is_dev else None,
+        openapi_url="/openapi.json" if is_dev else None,
+        lifespan=lifespan,
+    )
+    app.add_middleware(RequestIdMiddleware)
+    register_error_handlers(app)
+    app.include_router(health.router, prefix=API_PREFIX)
+    return app

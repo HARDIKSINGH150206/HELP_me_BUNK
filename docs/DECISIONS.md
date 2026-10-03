@@ -49,3 +49,4 @@ Every architecture or product decision lives here. Add a new row instead of edit
 | A-29 | 3 Oct 2026 | `POST /attendance/simulate` returns `summary {stay_ok, total_affected}` and the `unaffected` subjects | Clients display numbers; they never compute them |
 | A-30 | 3 Oct 2026 | Skip P0-02 to P0-05 (Atlas rotation, Telegram token revocation, Fernet key note, student notification) | Owner decision |
 | A-31 | 3 Oct 2026 | Fresh start: new private repo HELP_me_BUNK; the old repo and v1 code are not used at all. The ERP contract is captured from scratch with `tools/erp-probe` (P1-05); old ERP notes are unverified (pre-update). Supersedes A-01 | The college ERP has been updated and is more secure |
+| A-32 | 3 Oct 2026 | `redis` (redis-py) approved as the backend's Redis client and added to the approved libraries | It is arq's own dependency; `/ready` (OPS-02), sessions and rate limits need a Redis client |

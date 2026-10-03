@@ -76,7 +76,7 @@ The old repo had a production database password and student records in its publi
 | ID | Task | Depends on | SRS / Arch | Est | Status |
 | --- | --- | --- | --- | --- | --- |
 | P2-01 | Monorepo scaffold per ARCH §4: folders, root `README.md`, `Makefile` (`dev`, `test`, `lint`, `types`, `migrate`, `keys`, `openapi`), `.gitignore`, `.dockerignore`, `.env.example` | P0-09 | ARCH §4 | 0.5 | Done |
-| P2-02 | Backend skeleton: `pyproject.toml` + `uv.lock`, app factory, `Settings` that fails on missing/placeholder secrets, JSON logging with redaction, error handler, `/health`, `/ready` | P2-01 | SEC-01, SEC-07, OPS-02, SRS §4 | 1 | Todo |
+| P2-02 | Backend skeleton: `pyproject.toml` + `uv.lock`, app factory, `Settings` that fails on missing/placeholder secrets, JSON logging with redaction, error handler, `/health`, `/ready` | P2-01 | SEC-01, SEC-07, OPS-02, SRS §4 | 1 | Done |
 | P2-03 | Tooling: ruff, mypy strict, pytest + pytest-asyncio, pre-commit (ruff, gitleaks), import-linter contracts (ARCH §4 rules) | P2-02 | SEC-02 | 0.5 | Todo |
 | P2-04 | `infra/docker-compose.yml` for dev: postgres, redis, api, worker-erp, worker-bot, scheduler, mock-erp stub, web (Vite) | P2-02 | ARCH §14 | 0.5 | Todo |
 | P2-05 | Backend Dockerfile: one image, non-root user, healthcheck | P2-02 | SEC-06 | 0.5 | Todo |
