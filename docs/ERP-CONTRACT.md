@@ -2,9 +2,9 @@
 
 The Acharya ERP has no public API. This document records what the system relies on, so parsers, fixtures and the mock ERP stay in sync. **No real values in this file**: no tokens, roll numbers, names or IDs.
 
-**Status:** mostly unfilled. P0-06 fills it next from the v1 code, which lives outside this repo (old clone or private archive). P1-05 then checks every field against the live ERP.
+**Status:** the ERP has been updated. Everything below describes the ERP before the update and is **unverified (pre-update)**. P1-05 captures the new contract from scratch with `tools/erp-probe` (owner's own account, structure only). If the new login needs CAPTCHA, OTP or device verification, see D-07; we never bypass it.
 
-Base URL: `https://acerp.acharyaerptech.in` (set via `ERP_BASE_URL`).
+Base URL: `https://acerp.acharyaerptech.in` (set via `ERP_BASE_URL`) — unverified (pre-update).
 
 Request rules for our client:
 
@@ -12,7 +12,7 @@ Request rules for our client:
 - 5 s connect timeout, 20 s read timeout, TLS verified.
 - Only the endpoints below. Student details and internal marks endpoints exist but are **not used** (PRIV-01).
 
-## 1. Login
+## 1. Login — unverified (pre-update)
 
 `POST /api/authenticate`
 
@@ -26,7 +26,7 @@ Request body: `{ "username": "<erp username>", "password": "<erp password>" }`
 - Wrong credentials: status ☐ (expected 401) and body shape ☐.
 - Token lifetime: ☐ minutes (P1-06) → `ERP_TOKEN_TTL_SECONDS`.
 
-## 2. Attendance
+## 2. Attendance — unverified (pre-update)
 
 `GET /api/academic/students/{userId}/studentAttendance`
 
@@ -37,16 +37,16 @@ Request body: `{ "username": "<erp username>", "password": "<erp password>" }`
 | present | ☐ | `P`: classes attended | ☐ |
 | total | ☐ | `T`: classes held | ☐ |
 
-The v1 parser guessed between five possible names per field. Replace the guesses with the exact names, and make anything else a parse error (`ERP_SCHEMA_CHANGED`).
+Use the exact field names captured in P1-05; anything else is a parse error (`ERP_SCHEMA_CHANGED`).
 
-## 3. Courses
+## 3. Courses — unverified (pre-update)
 
 `GET /api/academic/students/{userId}/courses`
 
-- Grouped by semester. v1 took the highest semester key; that breaks if the ERP lists an empty future semester. New rule: the highest semester that has at least one course.
+- Grouped by semester. Rule: use the highest semester that has at least one course (an empty future semester must not be picked).
 - Fields: ☐ semester key, ☐ course code, ☐ course name.
 
-## 4. Calendar (to discover in P1-05)
+## 4. Calendar — unverified (pre-update; to discover in P1-05)
 
 Endpoint: ☐ (find it in the ERP web app's network tab while opening the calendar page).
 

@@ -125,7 +125,7 @@ Defined precisely in [SRS](SRS.md) section 5.
 
 | # | Assumption | If wrong |
 | --- | --- | --- |
-| A1 | The ERP v2 JSON API keeps working as reverse-engineered | Syncs fail; app serves last data; contract tests detect the change |
+| A1 | The updated ERP offers a JSON API a server can use with the student's own login (to be confirmed in P1-05; see D-07) | Syncs fail; app serves last data; contract tests detect the change |
 | A2 | The ERP exposes a calendar with semester dates, holidays and class blocks | Projections (F8) and Today (F6) need another data source |
 | A3 | The college treats 74.95% as 75% and nothing lower | Change one constant; tests updated |
 | A4 | Students are willing to link their ERP account | Adoption is low; a manual-entry mode would be needed |
@@ -140,7 +140,7 @@ Defined precisely in [SRS](SRS.md) section 5.
 | ERP API changes shape | Medium | High | Contract tests, `ERP_SCHEMA_CHANGED` alert, keep last good data |
 | Wrong number shown | Low | High | One integer-only calculator, boundary tests, API-served only |
 | Legal exposure under DPDP Act 2023 | Medium | High | Consent, notice, export/delete, breach plan, legal advice before launch |
-| Old leaked credentials still exploitable | High until rotated | Critical | Phase 0 of the plan, before any code |
+| Old leaked credentials still exploitable | High (not rotated) | Critical | Rotation skipped by owner decision (A-30); old credentials are never reused (A-18) |
 
 ## 11. Out of scope (MVP)
 

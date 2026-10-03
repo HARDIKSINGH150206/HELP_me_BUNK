@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository. Read this first, every session.
 
 ## What this is
 
-HELP-me-BUNK (working name): a Telegram bot + web app that tells Acharya Institute students, per subject, how many classes they can skip and still stay at or above 75%. It is a **from-scratch rebuild**; nothing from the v1 code is reused except knowledge recorded in `docs/ERP-CONTRACT.md`.
+HELP-me-BUNK (working name): a Telegram bot + web app that tells Acharya Institute students, per subject, how many classes they can skip and still stay at or above 75%. It is a **fresh start** in a new repo: nothing from the old project (code, repo or ERP knowledge) is used. The ERP contract is captured from scratch in task P1-05.
 
 ## Source of truth
 
@@ -21,7 +21,7 @@ If a requirement is unclear or a doc seems wrong, stop and ask. Do not guess.
 ## Hard rules
 
 1. **Never** put secrets, real student data, real ERP responses or real ERP credentials in code, tests, fixtures, logs or commits.
-2. **Never** call the real ERP from tests, scripts or load tests. Use `tools/mock-erp`.
+2. **Never** call the real ERP from tests, scripts or load tests. Use `tools/mock-erp`. The only exception is `tools/erp-probe`, run by hand by the owner with their own account (P1-05); it records structure only and never bypasses CAPTCHA, OTP or device checks.
 3. Attendance maths lives only in `apps/backend/app/attendance/`. Integers only. The frontend and bot display API results; they never compute attendance.
 4. The `api` process never calls the ERP and never has `ERP_SEAL_PRIVATE_KEY`.
 5. ERP data is validated before any write, and a sync writes in one transaction. A bad response must never change stored data; the only exception is the anomaly counters in `erp_links` (SRS 6.3 rule 4).

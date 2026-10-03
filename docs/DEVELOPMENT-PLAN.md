@@ -32,7 +32,7 @@ flowchart LR
 
 | Milestone | Gate (must be true to move on) |
 | --- | --- |
-| M0 Contained | No leaked credential works anywhere; repo history clean (gitleaks on full history passes) |
+| M0 Contained | New repo history clean (gitleaks on full history passes). Credential rotation (P0-02 to P0-05) skipped by owner decision (A-30) |
 | M1 Decided | D-01, D-03, D-05, D-06 recorded; ERP contract and fixtures captured; token lifetime measured |
 | M2 Foundation | CI green on an empty app; calculator merged with the full test suite |
 | M3 Sync | Link + sync + every failure mode pass integration tests against the mock ERP; a bad ERP response cannot change stored data |
@@ -46,30 +46,28 @@ Status values: `Todo`, `Doing`, `Done`. Estimates are in working days.
 
 ### Phase 0 — Contain the leak and reset the repo (days 1–2, no new code)
 
-The old repo has a production database password and student records in its public history. Rotation is what fixes the leak; purging history only stops further exposure. Do every step here before writing new code.
+The old repo had a production database password and student records in its public history. The owner decided to skip credential rotation and student notification (P0-02 to P0-05, A-30). The old repo and code are not used (A-31).
 
 | ID | Task | Depends on | Done when | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P0-01 | Make the GitHub repo **private** for now | — | Repo visibility is private | 0.1 | Done: old repo made private; new repo HELP_me_BUNK created with fresh history (Option B) |
-| P0-02 | MongoDB Atlas: change the leaked user's password, check access logs since Feb 2026 for unknown IPs, then delete the database user and the cluster (we are moving to Postgres; old data is not migrated) | — | Old URI fails to connect; cluster deleted | 0.5 | Todo |
-| P0-03 | Telegram: revoke the old bot token in @BotFather and create a new one (store it only in a password manager) | — | Old token returns 401 from the Bot API | 0.1 | Todo |
-| P0-04 | Treat the old Fernet key as compromised; it is not reused anywhere | — | Noted in DECISIONS.md | 0.1 | Todo |
-| P0-05 | Tell the ~12 affected students to change their ERP password (their encrypted ERP passwords were in public history) | — | Message sent to each | 0.5 | Todo |
-| P0-06 | Copy the useful knowledge out of the old code into `docs/ERP-CONTRACT.md`: endpoint URLs, request bodies, response field names from `attendance_scraper_v2.py`. **No real values.** The v1 code lives outside this repo (old clone or private archive); this is the next task, and ERP-CONTRACT.md is mostly empty until it's done | — | ERP-CONTRACT.md filled from the old code | 0.5 | Todo |
-| P0-07 | Delete real-data files from the laptop: `local_db*.json`, `help_me_bunk.db`, `cookies.txt`, `user_config.json`, `attendance_2026*.json`, `last_scrape_*`, `attendance_page_debug.png`, `.env*` | P0-06 | Files gone; nothing in Trash | 0.1 | Todo |
-| P0-08 | Clean the history (option A or B in section 4) | P0-02, P0-03, P0-06 | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Done (history), pending P0-02/P0-03 rotation. Option B: old repo HELP-me-BUNK kept private as an archive; new private repo HELP_me_BUNK created with fresh history. 3 Oct 2026: `gitleaks detect --log-opts="--all" -v` on a fresh clone of origin scanned 4 commits, no leaks found |
-| P0-09 | On `main`: one commit removing all v1 code; add `docs/`, `CLAUDE.md`, `.gitignore`, `.env.example` | P0-08 | `main` contains only docs and config | 0.2 | Todo |
+| P0-01 | Make the GitHub repo **private** for now | — | Repo visibility is private | 0.1 | Done: old repo made private (not used); new private repo HELP_me_BUNK created with fresh history |
+| P0-02 | MongoDB Atlas: change the leaked user's password, check access logs since Feb 2026 for unknown IPs, then delete the database user and the cluster (we are moving to Postgres; old data is not migrated) | — | Old URI fails to connect; cluster deleted | 0.5 | Skipped (owner decision) |
+| P0-03 | Telegram: revoke the old bot token in @BotFather and create a new one (store it only in a password manager) | — | Old token returns 401 from the Bot API | 0.1 | Skipped (owner decision) |
+| P0-04 | Treat the old Fernet key as compromised; it is not reused anywhere | — | Noted in DECISIONS.md | 0.1 | Skipped (owner decision) |
+| P0-05 | Tell the ~12 affected students to change their ERP password (their encrypted ERP passwords were in public history) | — | Message sent to each | 0.5 | Skipped (owner decision) |
+| P0-08 | New repo with fresh history (section 4) | — | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Done (fresh history). Rotation in P0-02/P0-03 skipped (owner decision, A-30). New private repo HELP_me_BUNK; old repo not used. 3 Oct 2026: `gitleaks detect --log-opts="--all" -v` on a fresh clone of origin scanned 4 commits, no leaks found |
+| P0-09 | On `main`: add `.gitignore` and `.env.example` next to `docs/` and `CLAUDE.md` | P0-08 | `main` contains only docs and config | 0.2 | Todo |
 
 ### Phase 1 — Decisions and ERP discovery (week 1)
 
 | ID | Task | Depends on | Done when | Est | Status |
 | --- | --- | --- | --- | --- | --- |
+| P1-05 | Build `tools/erp-probe` and capture the **updated** ERP contract from scratch with **your own account only**: login, attendance, courses, calendar. Run by hand; records structure only (field names, types, nesting, status codes), never values. If login needs CAPTCHA, OTP or device verification, stop and record it under D-07; never bypass it | P0-09 | All four endpoints documented in ERP-CONTRACT.md (or D-07 raised); probe output reviewed by hand; gitleaks clean | 1 | Todo |
 | P1-01 | Decide D-01 credential mode (`token_only` or `stored`), using the measured token lifetime | P1-06 | Recorded in DECISIONS.md | 0.2 | Todo |
 | P1-02 | Decide D-03 product name | — | Recorded; docs and bot name updated | 0.2 | Todo |
 | P1-03 | Decide D-05 hosting (VPS provider, Postgres provider) and D-06 email provider | — | Recorded; accounts created | 0.5 | Todo |
 | P1-04 | Start D-02: write to college IT / ERP vendor describing the app, the privacy design and the traffic limits; ask for approval or read-only access | P1-02 | Email sent; reply tracked in DECISIONS.md | 0.5 | Todo |
-| P1-05 | Capture the ERP contract with **your own account only**: login, attendance, courses, **calendar** endpoint (find it in the ERP web app's network tab). Record field names and types in ERP-CONTRACT.md | P0-06 | All four endpoints documented | 1 | Todo |
-| P1-06 | Measure the ERP token lifetime (log in, call attendance every 15 min until 401) | P1-05 | Lifetime recorded; `ERP_TOKEN_TTL_SECONDS` set | 0.5 | Todo |
+| P1-06 | Measure the ERP token lifetime with `tools/erp-probe` (log in, call attendance every 15 min until 401) | P1-05 | Lifetime recorded; `ERP_TOKEN_TTL_SECONDS` set | 0.5 | Todo |
 | P1-07 | Build sanitized fixtures: replace names, roll numbers and IDs with fake values; keep structure exact. At least: normal, below-75, lab blocks, holiday week, new semester | P1-05 | Fixtures in `tools/mock-erp/fixtures/`; gitleaks clean; reviewed by hand | 1 | Todo |
 | P1-08 | Confirm with the college office: lab blocks count as 1 class each (BR-07) and 74.95% counts as 75% (BR-02) | — | Answer recorded in DECISIONS.md | 0.2 | Todo |
 
@@ -101,15 +99,15 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P4-01 | Mock ERP (`tools/mock-erp`): serves fixtures; admin endpoint to switch to slow, 5xx, 429, 401, changed shape, instant token expiry | P1-07, P2-04 | ARCH §17 | 1 | Todo |
-| P4-02 | ERP Pydantic models + parsers + contract tests over every fixture | P1-07 | SRS 6.3 step 1 | 1 | Todo |
-| P4-03 | `ErpClient` with timeouts, honest User-Agent, error mapping; Redis circuit breaker | P4-01, P4-02 | SYNC-08, ARCH §9 | 1.5 | Todo |
-| P4-04 | `make keys` (sealed-box pair), API-side sealing, `CredentialProvider` for both modes, token cache, data-call 401 handling | P4-03, P1-01 | ERP-02, ERP-07, ERP-08, ERP-11, SYNC-11, SEC-05 | 1 | Todo |
-| P4-05 | `worker-erp`: `link_erp` and `sync_user` jobs, per-user lock, retry policy, `sync_jobs` status updates, `max_jobs=5` | P4-04, P3-02 | ERP-03/04/05, SYNC-06, SYNC-07, REL-04 | 1.5 | Todo |
-| P4-06 | Sync integrity pipeline: validation (SRS 6.3) with anomaly tracking, one-transaction write, calendar and holiday replacement, calendar matching, snapshot, alert-state diff | P4-05, P3-01 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
-| P4-07 | Routes: `GET/POST/DELETE /erp/link`, `POST /erp/refresh`, `POST /sync`, `GET /sync/{job_id}`; dedup, cooldown, link rate limit, consent, [token_only] 409 with no token | P4-05, P3-03 | ERP-01, ERP-06, ERP-08, ERP-09, ERP-10, SYNC-01…03, ACC-03 | 1 | Todo |
-| P4-08 | Scheduler: scheduled syncs [stored], `expire_stuck_jobs`, `retention_cleanup`; [token_only] `web_open`/bot-triggered sync rule | P4-06 | SYNC-09, SYNC-10, OPS-03 | 1 | Todo |
-| P4-09 | Integration test suite for every ERP failure mode (401, 403, 429, 5xx, timeout, bad shape, bad data, token expiry, circuit open, crash mid-sync) | P4-06, P4-07 | M3 gate | 1.5 | Todo |
+| P4-01 | Mock ERP (`tools/mock-erp`): serves fixtures; admin endpoint to switch to slow, 5xx, 429, 401, changed shape, instant token expiry | P1-07, P2-04, P1-05 | ARCH §17 | 1 | Todo |
+| P4-02 | ERP Pydantic models + parsers + contract tests over every fixture | P1-07, P1-05 | SRS 6.3 step 1 | 1 | Todo |
+| P4-03 | `ErpClient` with timeouts, honest User-Agent, error mapping; Redis circuit breaker | P4-01, P4-02, P1-05 | SYNC-08, ARCH §9 | 1.5 | Todo |
+| P4-04 | `make keys` (sealed-box pair), API-side sealing, `CredentialProvider` for both modes, token cache, data-call 401 handling | P4-03, P1-01, P1-05 | ERP-02, ERP-07, ERP-08, ERP-11, SYNC-11, SEC-05 | 1 | Todo |
+| P4-05 | `worker-erp`: `link_erp` and `sync_user` jobs, per-user lock, retry policy, `sync_jobs` status updates, `max_jobs=5` | P4-04, P3-02, P1-05 | ERP-03/04/05, SYNC-06, SYNC-07, REL-04 | 1.5 | Todo |
+| P4-06 | Sync integrity pipeline: validation (SRS 6.3) with anomaly tracking, one-transaction write, calendar and holiday replacement, calendar matching, snapshot, alert-state diff | P4-05, P3-01, P1-05 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
+| P4-07 | Routes: `GET/POST/DELETE /erp/link`, `POST /erp/refresh`, `POST /sync`, `GET /sync/{job_id}`; dedup, cooldown, link rate limit, consent, [token_only] 409 with no token | P4-05, P3-03, P1-05 | ERP-01, ERP-06, ERP-08, ERP-09, ERP-10, SYNC-01…03, ACC-03 | 1 | Todo |
+| P4-08 | Scheduler: scheduled syncs [stored], `expire_stuck_jobs`, `retention_cleanup`; [token_only] `web_open`/bot-triggered sync rule | P4-06, P1-05 | SYNC-09, SYNC-10, OPS-03 | 1 | Todo |
+| P4-09 | Integration test suite for every ERP failure mode (401, 403, 429, 5xx, timeout, bad shape, bad data, token expiry, circuit open, crash mid-sync) | P4-06, P4-07, P1-05 | M3 gate | 1.5 | Todo |
 
 ### Phase 5 — Read API (week 5)
 
@@ -167,52 +165,11 @@ Do P9-01 (provisioning staging and production) at the start of this phase; P8-05
 | P9-01 | Provision VPS + managed Postgres, DNS, certbot, secrets, staging and production compose projects, `deploy.yml` | P1-03, P2-07 | Staging auto-deploys from `main`; production deploys from tags | 1.5 | Todo |
 | P9-02 | Production smoke test with your own ERP account (the only real-ERP use before launch) | P9-01, all of P4–P7 | Link, sync, bot answers correct | 0.5 | Todo |
 | P9-03 | Soft launch: 20–50 students for one week; watch alerts and sync success | P9-02, P8-* | One week with no data-integrity bug; sync success ≥ 98% | 5 | Todo |
-| P9-04 | Launch review against PRD §12 and the checklist below; make `HELP_me_BUNK` public if wanted (never the old `HELP-me-BUNK` archive) | P9-03, D-02 | Checklist complete | 0.5 | Todo |
+| P9-04 | Launch review against PRD §12 and the checklist below; make `HELP_me_BUNK` public if wanted (never the old `HELP-me-BUNK` repo) | P9-03, D-02 | Checklist complete | 0.5 | Todo |
 
-## 4. Resetting the repo (P0-08)
+## 4. Repository
 
-**Rotate first (P0-02, P0-03); a clean history does not undo the leak.** Option B was used (3 Oct 2026). Option A is kept for reference only.
-
-**Option A — Purge the history in place (not used)**
-
-```bash
-# fresh mirror clone, outside your working copy
-git clone --mirror git@github.com:HARDIKSINGH150206/HELP-me-BUNK.git hmb-mirror
-cd hmb-mirror
-pip install git-filter-repo
-git filter-repo --invert-paths \
-  --path .env --path .env.local --path cookies.txt \
-  --path local_db.json --path local_db_backup.json --path help_me_bunk.db \
-  --path user_config.json --path last_scrape_debug.html --path last_scrape_text.txt \
-  --path attendance_page_debug.png --path-glob 'attendance_2026*.json'
-gitleaks detect --source . --log-opts="--all"   # must report no leaks
-git push --force --mirror
-```
-
-Then ask GitHub Support to remove cached views and pull-request refs that still point at old commits, and delete any forks you control. Everyone (including you) must re-clone.
-
-**Option B — Archive the old repo, start a new one (used)**
-
-1. Keep the old repo `HARDIKSINGH150206/HELP-me-BUNK` **private** as an offline archive. Never make it public again. Delete it once P0-06 has copied what is needed into ERP-CONTRACT.md.
-2. Create the new private repo `HARDIKSINGH150206/HELP_me_BUNK` with fresh history (docs and config only) and push the new `main`.
-3. Run gitleaks on a fresh clone of the new repo.
-
-```bash
-# new repo: fresh history, docs + config only
-git remote add origin https://github.com/HARDIKSINGH150206/HELP_me_BUNK.git
-git push -u origin main
-
-# check the full history on a fresh clone, then remove it
-git clone https://github.com/HARDIKSINGH150206/HELP_me_BUNK.git hmb-scan
-gitleaks detect --source hmb-scan --log-opts="--all" -v   # must report no leaks
-rm -rf hmb-scan
-
-# after P0-06: delete HARDIKSINGH150206/HELP-me-BUNK (GitHub → Settings → Danger Zone)
-```
-
-Nothing old is public. Old stars, issues and commits exist only in the private archive until it is deleted.
-
-After either option, P0-09 makes `main` docs-only, and Phase 2 builds the new code on top.
+New private repo HELP_me_BUNK with fresh history; old repo is not used.
 
 ## 5. Dependencies and critical path
 
@@ -256,7 +213,7 @@ Critical path: P0 → P1-05/P1-07 (ERP contract and fixtures) → P4 → P5 → 
 
 **Security and legal**
 
-- [ ] Phase 0 complete; gitleaks clean on the full history
+- [ ] Phase 0 complete (P0-02 to P0-05 skipped, A-30); gitleaks clean on the full history
 - [ ] D-01, D-02, D-03 resolved and recorded
 - [ ] Privacy notice live; consent recorded on link; export and delete work
 - [ ] Breach-response plan written; legal advice obtained

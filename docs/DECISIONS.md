@@ -12,12 +12,13 @@ Every architecture or product decision lives here. Add a new row instead of edit
 | D-04 | LLM for free-text messages | None (parser only); add later via tool calls into the calculator | None in MVP | Post-MVP | Deferred |
 | D-05 | Hosting | VPS provider (India region) + managed Postgres (Neon, Supabase or the VPS provider's) | One VPS, 2 vCPU / 4 GB, plus managed Postgres with daily backups | P9-01 | **Open** |
 | D-06 | Email provider for password reset | Any SMTP provider with a free tier | Pick one with a verified sending domain | P3-04 | **Open** |
+| D-07 | The updated ERP login may need CAPTCHA, OTP or device verification. If so, server-side login is not possible without bypassing it, which we will not do. | Official college access (API or approved integration, via D-02); or a user-present login flow where the student completes the ERP's own checks | Find out in P1-05; never bypass CAPTCHA, OTP or device checks. The answer may also decide D-01 | P4-04 | **Open** |
 
 ## Accepted decisions
 
 | ID | Date | Decision | Why |
 | --- | --- | --- | --- |
-| A-01 | 1 Oct 2026 | Rebuild from scratch in the same repo; do not refactor v1 | v1 scored 2.5/10; leaks, data loss and single-process design run through every file |
+| A-01 | 1 Oct 2026 | Rebuild from scratch in the same repo; do not refactor v1. *Superseded by A-31.* | v1 scored 2.5/10; leaks, data loss and single-process design run through every file |
 | A-02 | 1 Oct 2026 | PostgreSQL 16 replaces MongoDB | Relational data; transactions fix delete-then-insert data loss; constraints enforce integrity |
 | A-03 | 1 Oct 2026 | SQLAlchemy 2.0 (async) + Alembic; Prisma rejected | Prisma's Python client was archived in April 2025 |
 | A-04 | 1 Oct 2026 | FastAPI modular monolith + Arq workers + one scheduler | Stateless API; ERP load isolated and bounded; no microservices needed at 1,000 users |
@@ -46,3 +47,5 @@ Every architecture or product decision lives here. Add a new row instead of edit
 | A-27 | 3 Oct 2026 | All copy uses the user's target (`{target}%`); only the Settings helper text ("Your college rule is 75%.") and the public landing page say 75%. Calculator property test covers t = 50…95 in steps of 5 | The target is configurable (ATT-06) |
 | A-28 | 3 Oct 2026 | On account deletion, username and email become `deleted-<id>` at once | Lets the student register again during the 7-day hard-delete window |
 | A-29 | 3 Oct 2026 | `POST /attendance/simulate` returns `summary {stay_ok, total_affected}` and the `unaffected` subjects | Clients display numbers; they never compute them |
+| A-30 | 3 Oct 2026 | Skip P0-02 to P0-05 (Atlas rotation, Telegram token revocation, Fernet key note, student notification) | Owner decision |
+| A-31 | 3 Oct 2026 | Fresh start: new private repo HELP_me_BUNK; the old repo and v1 code are not used at all. The ERP contract is captured from scratch with `tools/erp-probe` (P1-05); old ERP notes are unverified (pre-update). Supersedes A-01 | The college ERP has been updated and is more secure |

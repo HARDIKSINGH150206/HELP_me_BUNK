@@ -147,6 +147,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 │       ├── package.json
 │       └── pnpm-lock.yaml
 ├── tools/
+│   ├── erp-probe/                # manual, owner-only: records real ERP response structure, never values (P1-05)
 │   └── mock-erp/                 # FastAPI app serving sanitized fixtures; fault injection
 ├── infra/
 │   ├── nginx/nginx.conf
@@ -556,3 +557,4 @@ At 1,000 users the API is not the bottleneck: dashboard and bot reads are a few 
 - Integration tests: docker compose with Postgres, Redis, api, workers and mock ERP.
 - E2E: Playwright against the integration stack.
 - Load: k6 scripts in `tools/load/` against staging + mock ERP. **The real ERP is never load-tested.**
+- `tools/erp-probe/` is not a test. It is run by hand by the owner with their own account to capture the ERP contract (P1-05), and records structure only.

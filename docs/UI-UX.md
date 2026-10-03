@@ -411,7 +411,7 @@ Submit buttons show a loading state and are disabled while a request is in fligh
 | `--color-below-bg` | `#FEE2E2` | `#3A1414` | BELOW chip background |
 | `--color-focus` | `#4F46E5` | `#A5B4FC` | Focus ring |
 
-Theme follows the system setting, with a manual override in Settings stored in `localStorage` (a convenience only). If the old dashboard has colours worth keeping, map them onto these tokens rather than adding new ones.
+Theme follows the system setting, with a manual override in Settings stored in `localStorage` (a convenience only).
 
 ### 11.3 Spacing, shape, elevation
 
