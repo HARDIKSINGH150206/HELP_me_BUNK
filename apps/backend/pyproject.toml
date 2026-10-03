@@ -17,8 +17,11 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "import-linter>=2.15",
+    "mypy>=2.4.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "ruff>=0.16.10",
 ]
 
 [tool.uv]
@@ -28,3 +31,57 @@ package = false
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I isort, UP pyupgrade, B bugbear, S bandit
+# (security), ASYNC async pitfalls, RUF ruff-specific.
+select = ["E", "F", "W", "I", "UP", "B", "S", "ASYNC", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert and obviously fake credential-like strings.
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# Module dependency rules from ARCHITECTURE §4, checked by `lint-imports`.
+[tool.importlinter]
+root_packages = ["app"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "attendance/ is pure: no app imports, standard library only"
+type = "forbidden"
+source_modules = ["app.attendance"]
+forbidden_modules = [
+    "app.api", "app.core", "app.db", "app.erp", "app.bot", "app.services", "app.jobs", "app.main",
+    "fastapi", "starlette", "pydantic", "pydantic_settings", "sqlalchemy", "asyncpg", "redis",
+    "httpx", "structlog", "uvicorn",
+]
+
+[[tool.importlinter.contracts]]
+name = "Layers: api/jobs -> services -> db/erp/bot/attendance -> core"
+type = "layers"
+layers = [
+    "app.api | app.jobs",
+    "app.services",
+    "app.db : app.erp : app.bot : app.attendance",
+    "app.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "erp/ is used only by services and jobs (the api process never builds the ERP client)"
+type = "forbidden"
+source_modules = ["app.main", "app.api", "app.bot", "app.db", "app.core", "app.attendance"]
+forbidden_modules = ["app.erp"]

@@ -77,7 +77,7 @@ The old repo had a production database password and student records in its publi
 | --- | --- | --- | --- | --- | --- |
 | P2-01 | Monorepo scaffold per ARCH §4: folders, root `README.md`, `Makefile` (`dev`, `test`, `lint`, `types`, `migrate`, `keys`, `openapi`), `.gitignore`, `.dockerignore`, `.env.example` | P0-09 | ARCH §4 | 0.5 | Done |
 | P2-02 | Backend skeleton: `pyproject.toml` + `uv.lock`, app factory, `Settings` that fails on missing/placeholder secrets, JSON logging with redaction, error handler, `/health`, `/ready` | P2-01 | SEC-01, SEC-07, OPS-02, SRS §4 | 1 | Done |
-| P2-03 | Tooling: ruff, mypy strict, pytest + pytest-asyncio, pre-commit (ruff, gitleaks), import-linter contracts (ARCH §4 rules) | P2-02 | SEC-02 | 0.5 | Todo |
+| P2-03 | Tooling: ruff, mypy strict, pytest + pytest-asyncio, pre-commit (ruff, gitleaks), import-linter contracts (ARCH §4 rules) | P2-02 | SEC-02 | 0.5 | Done |
 | P2-04 | `infra/docker-compose.yml` for dev: postgres, redis, api, worker-erp, worker-bot, scheduler, mock-erp stub, web (Vite) | P2-02 | ARCH §14 | 0.5 | Todo |
 | P2-05 | Backend Dockerfile: one image, non-root user, healthcheck | P2-02 | SEC-06 | 0.5 | Todo |
 | P2-06 | Web skeleton: Vite + React + TS strict, Tailwind with UI-UX §11 tokens, React Router, TanStack Query, `openapi-fetch` client, Vitest | P2-01 | UI-UX §11 | 1 | Todo |
@@ -104,7 +104,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P4-03 | `ErpClient` with timeouts, honest User-Agent, error mapping; Redis circuit breaker | P4-01, P4-02, P1-05 | SYNC-08, ARCH §9 | 1.5 | Todo |
 | P4-04 | `make keys` (sealed-box pair), API-side sealing, `CredentialProvider` for both modes, token cache, data-call 401 handling | P4-03, P1-01, P1-05 | ERP-02, ERP-07, ERP-08, ERP-11, SYNC-11, SEC-05 | 1 | Todo |
 | P4-05 | `worker-erp`: `link_erp` and `sync_user` jobs, per-user lock, retry policy, `sync_jobs` status updates, `max_jobs=5` | P4-04, P3-02, P1-05 | ERP-03/04/05, SYNC-06, SYNC-07, REL-04 | 1.5 | Todo |
-| P4-06 | Sync integrity pipeline: validation (SRS 6.3) with anomaly tracking, one-transaction write, calendar month fetch window (ARCH §8.2 step 4: previous, current, next across the 7-day boundary, holiday-only months to `ends_on`), calendar and holiday replacement, calendar matching, snapshot, alert-state diff | P4-05, P3-01, P1-05 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
+| P4-06 | Sync integrity pipeline: validation (SRS 6.3) with anomaly tracking, one-transaction write, calendar month fetch window (ARCH §8.2 step 4: previous, current, next across the 7-day boundary, holiday-only months to `ends_on`), calendar and holiday replacement, calendar matching, snapshot, alert-state diff; add the import-linter contract that only `services/sync.py` (and `jobs/`) may import `erp/` (ARCH §4) | P4-05, P3-01, P1-05 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
 | P4-07 | Routes: `GET/POST/DELETE /erp/link`, `POST /erp/refresh`, `POST /sync`, `GET /sync/{job_id}`; dedup, cooldown, link rate limit, consent, [token_only] 409 with no token | P4-05, P3-03, P1-05 | ERP-01, ERP-06, ERP-08, ERP-09, ERP-10, SYNC-01…03, ACC-03 | 1 | Todo |
 | P4-08 | Scheduler: scheduled syncs [stored], `expire_stuck_jobs`, `retention_cleanup`; [token_only] `web_open`/bot-triggered sync rule | P4-06, P1-05 | SYNC-09, SYNC-10, OPS-03 | 1 | Todo |
 | P4-09 | Integration test suite for every ERP failure mode (401, 403, 429, 5xx, timeout, bad shape, bad data, token expiry, circuit open, crash mid-sync) | P4-06, P4-07, P1-05 | M3 gate | 1.5 | Todo |
