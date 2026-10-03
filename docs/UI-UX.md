@@ -19,6 +19,8 @@ Two interfaces share one design language. **Telegram** is for daily answers. **T
 
 **Copy note:** the bot command stays `/bunk` (students' own word). Web copy uses "skip" and "plan".
 
+**Estimates in copy (D-10):** every number based on remaining classes (classes left, skips left this semester, recovery before semester end, plan days beyond the published week) is an estimate. The web and the bot always say "about" ("about 12 classes left"), and pages show "Estimated from your weekly timetable" once.
+
 **Target in copy:** `{target}%` means the user's `target_pct` (default 75). Copy never hard-codes 75%. The only exceptions are the Settings helper text "Your college rule is 75%." and the public landing page, which has no user target.
 
 ## 2. User journeys
@@ -127,8 +129,8 @@ Top to bottom:
 
 - Header: name, code, status chip.
 - Big %, "26 of 35 attended", action line.
-- **Simulate:** a stepper "Skip next [1] class(es)" from 1 to min(10, R), where R is the classes left this semester (SRS BR-10); hidden when R is 0, and 1–10 when R is unknown (subject not on the calendar) → shows "After: 72.2% · BELOW · attend 4 to recover". Calls `POST /attendance/simulate` (debounced 300 ms).
-- **This semester:** "12 classes left · you can skip 2 more" or "Even attending every remaining class leaves you below {target}%".
+- **Simulate:** a stepper "Skip next [1] class(es)" from 1 to min(10, R), where R is the estimated classes left this semester (SRS BR-08, BR-10); hidden when R is 0, and 1–10 when R is unknown (subject not on the calendar) → shows "After: 72.2% · BELOW · attend 4 to recover". Calls `POST /attendance/simulate` (debounced 300 ms).
+- **This semester:** "About 12 classes left · you can skip about 2 more" or "Even attending every remaining class leaves you below {target}%", with "Estimated from your weekly timetable" in small text. When there is no projection: "Semester dates not set yet." or "Not enough timetable data yet."
 - **Upcoming classes:** next 7 days from the calendar.
 - **History:** a small inline-SVG line of daily % for the semester with the target line.
 
@@ -262,12 +264,14 @@ The "3 of 5" line comes from the API's `summary` (SRS ATT-03).
 **`/semester`**
 
 ```
-Until semester end (15 Dec)
+Until semester end (15 Dec) · estimated from your weekly timetable
 
-DBMS    18 classes left  · can skip 7
-OS      12 classes left  · can skip 2
-Physics  3 classes left  · ⚠️ can't reach {target}% even attending all
+DBMS    about 18 classes left · can skip about 7
+OS      about 12 classes left · can skip about 2
+Physics about 3 classes left  · ⚠️ can't reach {target}% even attending all
 ```
+
+With no projection, the reply is only `Semester dates not set yet.` or `Not enough timetable data yet.`
 
 **`/sync`** → `🔄 Syncing… I'll message you when it's done.` Then: `Updated 10:42 AM. Changed: OS 74.3% → 75.0%.` with an inline **[Status]** button. On failure, the section 8 message.
 
@@ -354,6 +358,7 @@ Disconnect asks first: `Disconnect Telegram? You'll stop getting messages here u
 | `ERP_SCHEMA_CHANGED`, `ERP_DATA_INVALID` | "We couldn't read the ERP's data this time. Your saved data is unchanged, and we've been alerted." | Same |
 | `ERP_FORBIDDEN` | "The ERP refused access. We've been alerted." | Same |
 | Semester dates not set (D-09) | Semester projection and plan recovery show "Semester dates not set yet." | `/semester`: "Semester dates not set yet." |
+| Not enough timetable data (under 7 days of class history, D-10) | Semester projection and plan recovery show "Not enough timetable data yet." | `/semester`: "Not enough timetable data yet." |
 | `JOB_TIMEOUT` | "That took too long. Please try again in a few minutes." | Same |
 | `SYNC_COOLDOWN` | Refresh disabled with countdown | "You can sync again in 7 minutes." |
 | `RATE_LIMITED` | "Too many attempts. Try again in 15 minutes." | "Slow down a little. Try again in a bit." |
