@@ -2,7 +2,7 @@
 
 The Acharya ERP has no public API. This document records what the system relies on, so parsers, fixtures and the mock ERP stay in sync. **No real values in this file**: no tokens, roll numbers, names or IDs. Values in `{braces}` are placeholders.
 
-**Status (3 Oct 2026):** the endpoints below were seen in the browser's network tab on the updated ERP, using the owner's own account. The login showed **no CAPTCHA and no OTP**; responses are JSON and send `Access-Control-Allow-Origin: *`. Field names, request bodies and status codes are **not captured yet**: every ☐ is *to capture with `tools/erp-probe`* (P1-05).
+**Status (3 Oct 2026):** the endpoints below were seen in the browser's network tab on the updated ERP, using the owner's own account. The login showed **no CAPTCHA and no OTP**; responses are JSON and send `Access-Control-Allow-Origin: *`. Probe run 1 (3 Oct 2026) confirmed a plain password login with a Bearer token, and the login and student-details fields recorded below. Every remaining ☐ is *to capture with `tools/erp-probe`* (P1-05).
 
 ## 1. Hosts
 
@@ -15,11 +15,12 @@ The Acharya ERP has no public API. This document records what the system relies 
 
 - Honest `User-Agent: HELP-me-BUNK/<version> (+<contact URL>)`. No copied browser headers.
 - 5 s connect timeout, 20 s read timeout, TLS verified.
-- Data calls send the login token, expected as `Authorization: Bearer {token}` (☐ to capture with `tools/erp-probe`).
+- Data calls send the login token as `Authorization: Bearer {token}` (confirmed, probe run 1).
 - Only the endpoints below. Marks, fees and every other endpoint are **not used** (PRIV-01).
 - **The auid is personal data.** The auid is the student's roll number. It is sent only as the query parameter of §3.2. It is never logged (log path templates, never filled-in URLs), never put in fixtures, and never stored anywhere except `erp_links.erp_username`, and only if it turns out to be the login username (☐ to confirm).
 - **IDs are never logged.** That covers `{user_id}`, `{student_id}`, `{attendance_id}` and the token.
-- **Student details are read for three values only.** From §3.2 we read only `{student_id}`, `{attendance_id}` and `{semester}`. Every other field in that response (name, contact details and so on) is ignored and never stored (PRIV-01).
+- **Student details are read for three fields only.** The §3.2 response contains a lot of personal data: address, mobile number, parents' details and more. We read **only** `id`, `<FIELD2>` and `current_sem`, and discard everything else as soon as the response is parsed. No other field is ever stored, logged, put in a fixture or kept in a test (PRIV-01).
+- **Login response: read two fields only.** We read only `data.token` and `data.userId`. `data.userName`, `data.role` and `data.userType` are not read, stored or logged; `data.userName` may hold the roll number.
 
 ## 3. Endpoints
 
@@ -34,9 +35,10 @@ The Acharya ERP has no public API. This document records what the system relies 
 
 | Item | Expected | Captured |
 | --- | --- | --- |
-| Request body | JSON `{ "username": "{erp username}", "password": "{erp password}" }` | ☐ to capture with `tools/erp-probe` |
-| Token field | string, sent as `Authorization: Bearer {token}` | ☐ to capture with `tools/erp-probe` |
-| User ID field (`{user_id}`) | number or string; stored as a string | ☐ to capture with `tools/erp-probe` |
+| Request body | JSON `{ "username": "{erp username}", "password": "{erp password}" }` | ✓ plain password, no CAPTCHA or OTP (probe run 1) |
+| Token field | `data.token`, sent as `Authorization: Bearer {token}` | ✓ (probe run 1) |
+| User ID field (`{user_id}`) | `data.userId`; stored as a string | ✓ (probe run 1); JSON type ☐ |
+| Other fields | `data.userName`, `data.role`, `data.userType` | ✓ present; **not read** |
 | Wrong credentials | status 401 (expected), body shape | ☐ to capture with `tools/erp-probe` |
 | Token lifetime | minutes → `ERP_TOKEN_TTL_SECONDS` (P1-06) | ☐ to measure with `tools/erp-probe --token-lifetime` |
 
@@ -49,9 +51,13 @@ The Acharya ERP has no public API. This document records what the system relies 
 | Value | Expected | Captured |
 | --- | --- | --- |
 | `{auid}` | The roll number; probably the login username | ☐ to confirm with `tools/erp-probe` |
-| `{student_id}` | ID used in every later path | ☐ field name, to capture with `tools/erp-probe` |
-| `{attendance_id}` | The middle ID in §3.4. Which field it is, is unknown | ☐ to capture with `tools/erp-probe` |
-| `{semester}` | Current semester, used in §3.4 | ☐ field name and type (number or label), to capture with `tools/erp-probe` |
+| `{student_id}` | `data[].id`, used in every later path | ✓ (browser, probe run 1) |
+| `{attendance_id}` | `data[].<FIELD2>`, the middle ID in §3.4 | ✓ seen in the browser; ☐ write the exact field name here in place of `<FIELD2>` |
+| `{semester}` | `data[].current_sem`, used in §3.4 | ✓ (probe run 1); type (number or label) ☐ |
+
+`data` is an array. Which element to use if it ever holds more than one: ☐ to capture with `tools/erp-probe`.
+
+Everything else in this response is personal data and is discarded (§2).
 
 ### 3.3 Courses
 
@@ -104,10 +110,10 @@ One day's classes. The sync uses §3.5 instead; this endpoint is probed only to 
 
 All of these are to capture with `tools/erp-probe`:
 
-1. The login request body, and the token and user ID field names in the response (§3.1).
-2. The auth header on data calls: expected `Authorization: Bearer {token}` (§2).
+1. ~~Login body and response fields~~: answered in probe run 1 (§3.1). Still open: the wrong-credentials status and body, and the JSON type of `data.userId`.
+2. ~~Auth header~~: `Authorization: Bearer {token}`, confirmed (§2).
 3. Whether the auid is the login username (§3.2).
-4. Which student-details field is `{attendance_id}`, and the `{student_id}` and `{semester}` field names (§3.2).
+4. The exact name of `<FIELD2>` (§3.2), and the type of `current_sem`.
 5. Response field names and nesting for courses, attendance, calendar month and timetable day (§3.3–§3.6).
 6. Where the semester start and end dates come from (§3.5).
 7. Token lifetime (P1-06).
@@ -131,7 +137,7 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 - Replace names with "Student One" and so on.
 - Replace auids and roll numbers with `TEST0001`.
 - Replace numeric IDs (`user_id`, `student_id`, `attendance_id`) with small fake numbers.
-- Drop every student-details field we don't read.
+- Drop every student-details field except `id`, `<FIELD2>` and `current_sem`, and every login field except `token` and `userId`. Personal data (addresses, phone numbers, parents' details) must never appear in a fixture, even sanitized.
 - Keep every remaining field name, type and nesting exactly.
 - Review each file by hand and run gitleaks before committing.
 
@@ -140,3 +146,4 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 | Date | Change | Detected by |
 | --- | --- | --- |
 | 3 Oct 2026 | ERP updated: separate login and data hosts, new call chain (login → student details by auid → data calls); pre-update endpoints removed | Owner, browser network tab |
+| 3 Oct 2026 | Login and student-details fields recorded; Bearer auth and plain password login confirmed | Probe run 1 + browser |
