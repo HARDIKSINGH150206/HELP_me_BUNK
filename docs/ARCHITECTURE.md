@@ -93,6 +93,21 @@ flowchart LR
 | Tests | pytest, pytest-asyncio, Vitest, Playwright, k6 | — |
 | CI/CD | GitHub Actions, images in GHCR | — |
 
+### Approved libraries
+
+CLAUDE.md rule 8 means: a library or tool not in this table needs the owner's approval first. Once approved, add it here in the same PR, with a row in [DECISIONS.md](DECISIONS.md).
+
+| Area | Approved |
+| --- | --- |
+| Backend runtime | fastapi, uvicorn, pydantic, pydantic-settings, sqlalchemy, asyncpg, alembic, arq, httpx, structlog, argon2-cffi, pynacl, uuid-utils (uuid7), sentry-sdk |
+| Backend dev and test | pytest, pytest-asyncio, ruff, mypy, import-linter |
+| Web runtime | react, react-dom, react-router, @tanstack/react-query, openapi-fetch, tailwindcss, lucide-react, @fontsource-variable/inter, qrcode.react, @sentry/react |
+| Web dev and test | typescript, vite, openapi-typescript, eslint, vitest, @playwright/test, @axe-core/playwright |
+| Tooling and infra (not app dependencies) | uv, pnpm, pre-commit, gitleaks, pip-audit, k6, Nginx, certbot, Docker Compose |
+| Data | Breached-password list: SecLists `10-million-password-list-top-100000.txt` (MIT), vendored in the backend with its licence file |
+
+fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling row come from the stack table above.
+
 ## 4. Repository layout (monorepo)
 
 ```
@@ -179,16 +194,18 @@ users
   consent_at timestamptz                  -- set when ERP consent given
   last_active_at timestamptz              -- web or bot use; drives sync frequency
   created_at timestamptz NOT NULL DEFAULT now()
-  deleted_at timestamptz                  -- soft delete; hard delete within 7 days
+  deleted_at timestamptz                  -- soft delete; username and email become 'deleted-<id>' at once; hard delete within 7 days
 
 erp_links
   user_id uuid PK FK users ON DELETE CASCADE
   erp_username text NOT NULL
-  erp_user_id text UNIQUE NOT NULL        -- numeric userId from ERP login
+  erp_user_id text UNIQUE NOT NULL        -- ERP userId from login, stored as a string
   secret_ciphertext bytea                 -- [stored] sealed box; NULL in token_only
   status text NOT NULL CHECK (status IN ('active','invalid'))
   semester_no smallint                    -- latest semester seen
   last_ok_at timestamptz
+  anomaly_hash text                       -- SHA-256 of the last rejected sync's normalised (course_code, P, T) list (SRS 6.3 rule 4)
+  anomaly_count smallint NOT NULL DEFAULT 0  -- consecutive rejections with that hash; reset by any accepted sync
   created_at timestamptz NOT NULL DEFAULT now()
 
 telegram_links
@@ -226,17 +243,22 @@ semesters
   starts_on date NOT NULL
   ends_on date NOT NULL CHECK (ends_on >= starts_on)
 
-calendar_entries
+calendar_entries                          -- class blocks only
   id uuid PK
   user_id uuid NOT NULL FK users ON DELETE CASCADE
   day date NOT NULL
-  kind text NOT NULL CHECK (kind IN ('class','holiday'))
-  subject_id uuid FK subjects ON DELETE CASCADE   -- NULL for holidays and unmatched blocks
-  label text NOT NULL                     -- subject name or holiday name as shown by ERP
-  starts_at timestamptz                   -- NULL for holidays
-  ends_at timestamptz
-  UNIQUE (user_id, day, kind, starts_at)
+  subject_id uuid FK subjects ON DELETE CASCADE   -- NULL for unmatched blocks
+  label text NOT NULL                     -- subject name as shown by ERP
+  starts_at timestamptz NOT NULL
+  ends_at timestamptz NOT NULL CHECK (ends_at > starts_at)
+  UNIQUE (user_id, starts_at, label)
   INDEX (user_id, subject_id, starts_at)
+
+holidays
+  user_id uuid FK users ON DELETE CASCADE
+  day date NOT NULL
+  name text                               -- as shown by ERP; NULL if not given
+  PRIMARY KEY (user_id, day)
 
 sync_jobs
   id uuid PK                              -- also the Arq job id
@@ -256,12 +278,20 @@ audit_events
   ip_hash text                            -- HMAC-SHA256(ip, AUDIT_IP_SALT)
   at timestamptz NOT NULL DEFAULT now()
   INDEX (user_id, at)
+
+user_activity_days                        -- SRS OPS-04; kept 365 days
+  user_id uuid FK users ON DELETE CASCADE
+  day date NOT NULL
+  via_web boolean NOT NULL DEFAULT false
+  via_bot boolean NOT NULL DEFAULT false
+  PRIMARY KEY (user_id, day)
 ```
 
 **Write rules**
 
-- A sync replaces a user's `subjects`, `attendance`, `semesters`, `calendar_entries` and today's snapshot inside **one transaction**, using upserts keyed on the unique constraints, then deletes rows not present in the new data.
-- `calendar_entries` are rewritten only for days from today onward; past days keep what they had.
+- A sync replaces a user's `subjects`, `attendance`, `semesters` and today's snapshot inside **one transaction**, using upserts keyed on the unique constraints, then deletes rows not present in the new data.
+- In the same transaction, `calendar_entries` and `holidays` with `day` ≥ today (IST) are deleted and re-inserted from the new data (no upserts). Past days keep what they had.
+- A sync rejected by SRS 6.3 rule 4 writes only `erp_links.anomaly_hash` and `anomaly_count`, in its own small transaction.
 - Every schema change is an Alembic migration. Migrations must be reversible (`downgrade` implemented) unless the PR states why not.
 
 ## 7. Redis keys
@@ -278,6 +308,7 @@ audit_events
 | `tg:link:{code}` | user_id | 600 s |
 | `tg:update:{update_id}` | 1 (dedup) | 24 h |
 | `pwreset:{sha256(token)}` | user_id | 30 min |
+| `activity:{user_id}:{day}:{web\|bot}` | 1 (skip the `user_activity_days` write after the first one each day) | 26 h |
 | `arq:*` | Arq queues `erp`, `default`, `cron` | Arq-managed |
 
 Losing Redis loses sessions (users log in again), queued jobs (re-triggered by the next sync request or schedule) and ERP tokens ([token_only] users re-enter their ERP password). No student data is lost.
@@ -309,7 +340,7 @@ sequenceDiagram
   W->>R: SET erp:token:{user_id}
   W->>E: attendance, courses, calendar (parallel)
   W->>W: validate (SRS 6.3)
-  W->>P: one transaction: erp_links, subjects, attendance, semester, calendar, snapshot
+  W->>P: one transaction: erp_links, subjects, attendance, semester, calendar, holidays, snapshot
   W->>P: sync_jobs succeeded
   Note over W: [token_only] ciphertext dropped from memory<br/>[stored] ciphertext saved in erp_links
 ```
@@ -321,9 +352,9 @@ sequenceDiagram
 3. Get a token from `CredentialProvider`. [token_only] none → `ERP_SESSION_EXPIRED`. [stored] none → unseal and log in.
 4. Fetch attendance, courses and calendar concurrently (5 s connect, 20 s read timeouts).
 5. Parse into Pydantic models → `ERP_SCHEMA_CHANGED` on failure.
-6. Business validation (SRS 6.3) → `ERP_DATA_INVALID` on failure.
-7. One transaction: upsert all rows; delete stale ones; write today's snapshot; set `erp_links.last_ok_at`, `sync_jobs.status`.
-8. After commit: compute statuses; for subjects whose status entered `BELOW` or `EDGE` since `alert_state`, enqueue an alert on the `default` queue and update `alert_state`.
+6. Business validation (SRS 6.3) → `ERP_DATA_INVALID` on failure. A rule 4 failure updates `erp_links.anomaly_hash`/`anomaly_count` (the third identical one is accepted instead).
+7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries and holidays for days ≥ today (IST); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
+8. After commit: compute statuses; for subjects whose status entered `BELOW` or `EDGE` since `alert_state`, enqueue an alert on the `default` queue (deferred to 07:00 IST during quiet hours, SRS BOT-20) and update `alert_state`.
 9. Record success or failure in the circuit breaker. Release the lock.
 
 ### 8.3 Telegram message
@@ -348,7 +379,7 @@ sequenceDiagram
   W->>T: sendMessage (text + inline keyboard)
 ```
 
-If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only mode), the bot worker enqueues a `sync_user` job on the `erp` queue and sends "Syncing… I'll message you when done." The ERP worker enqueues the follow-up message when the job finishes.
+If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only mode), the bot worker enqueues a `sync_user` job on the `erp` queue and sends "Syncing… I'll message you when done." The ERP worker enqueues the follow-up message when the job finishes. [token_only] With no cached ERP token, no job is enqueued; the bot replies with the session-expired message (SRS ERP-08).
 
 ### 8.4 Scheduled work (scheduler process)
 
@@ -369,10 +400,10 @@ If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only
 | --- | --- | --- |
 | 2xx, valid | — | — |
 | 401 on login | `ERP_AUTH_INVALID` | No; link status → `invalid` |
-| 401 on data call | Drop cached token, log in once more ([stored]) or `ERP_SESSION_EXPIRED` ([token_only]) | Once |
+| 401 on data call | Drop cached token. [stored] Log in once more; a 401 on that login → `ERP_AUTH_INVALID`. [token_only] `ERP_SESSION_EXPIRED`; link stays `active` (SRS ERP-11) | [stored] one re-login; [token_only] no |
 | 403 | `ERP_FORBIDDEN` | No; admin alert |
-| 429 | `ERP_RATE_LIMITED` | Yes, counts toward circuit |
-| 5xx, timeout, connection error | `ERP_UNAVAILABLE` | Yes, counts toward circuit |
+| 429 | `ERP_RATE_LIMITED` | Yes (link jobs: once, after 30 s), counts toward circuit |
+| 5xx, timeout, connection error | `ERP_UNAVAILABLE` | Yes (link jobs: once, after 30 s), counts toward circuit |
 | Parse failure | `ERP_SCHEMA_CHANGED` | No; admin alert |
 
 - **Concurrency:** Arq `max_jobs = 5` on the `erp` queue, one `worker-erp` replica. If a second replica is ever added, a Redis semaphore (`erp:slots`) keeps the global limit at 5.
@@ -416,7 +447,7 @@ All secrets come from environment variables injected at deploy time (never in th
 | `SMTP_URL`, `MAIL_FROM` | worker-bot |
 | `SENTRY_DSN_API`, `SENTRY_DSN_WEB` | all / web build |
 
-Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_BASE_URL`, `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata).
+Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_BASE_URL`, `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata), `ADMIN_TELEGRAM_CHAT_ID` (worker-bot; where admin alerts go).
 
 ## 11. Authentication and sessions
 
@@ -450,7 +481,7 @@ Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_BASE_URL`, `ERP_CREDENTIAL_MO
 | Threat | Control |
 | --- | --- |
 | Leaked secrets in git | Fresh history (Plan P0), gitleaks pre-commit + CI, `.env*` ignored |
-| Password guessing (app) | Argon2id, lockout (AUTH-06), Nginx + app rate limits |
+| Password guessing (app) | Argon2id, per-account lockout (AUTH-06, the main control), per-IP limits sized for shared campus IPs (AUTH-07) in Nginx and the app |
 | App used to test ERP credentials | Link rate limit, one ERP account per app account, sealed-box path |
 | Session theft | HttpOnly/Secure cookies, rotation, server-side revocation, HSTS |
 | CSRF | SameSite=Lax + Origin check; logout is POST |
@@ -477,6 +508,8 @@ Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_BASE_URL`, `ERP_CREDENTIAL_MO
 
 Suggested VPS: 2 vCPU, 4 GB RAM, India region. All containers `restart: unless-stopped` with healthchecks.
 
+Nginx per-IP `limit_req` (SRS AUTH-07): login 30 requests/minute with burst 10. Limits are generous because many students share the campus IP; the per-account lockout (AUTH-06) is the main login control.
+
 ### Environments
 
 | Env | Where | ERP | Data |
@@ -498,7 +531,7 @@ Suggested VPS: 2 vCPU, 4 GB RAM, India region. All containers `restart: unless-s
 - **Sentry:** api, workers and web; environment and release tags; PII scrubbing on.
 - **Uptime:** external monitor on `/api/v1/health` every minute.
 - **Metrics (from `sync_jobs` and Redis, shown on `/admin/health`):** queue depth, job outcomes by error code, sync p95 duration, circuit state, unmatched calendar blocks.
-- **Alerts (to the admin's Telegram via the bot):** sync failure rate > 20% over 15 minutes; circuit opened; queue depth > 200; any `ERP_SCHEMA_CHANGED`; `/ready` failing for 3 minutes.
+- **Alerts (sent by the bot to `ADMIN_TELEGRAM_CHAT_ID`):** sync failure rate > 20% over 15 minutes; circuit opened; queue depth > 200; any `ERP_SCHEMA_CHANGED`; `/ready` failing for 3 minutes.
 
 ## 16. Scalability and failure modes
 

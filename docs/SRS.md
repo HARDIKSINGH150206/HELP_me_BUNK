@@ -51,7 +51,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: valid input returns 201 and a session cookie; duplicate username returns 409 `USERNAME_TAKEN`; duplicate email returns 409 `EMAIL_TAKEN`.
 - **AUTH-02** (must) Passwords are hashed with Argon2id. Plain passwords are never stored or logged.
   Verify: the DB row holds an `$argon2id$` hash; the log-redaction test finds no password.
-- **AUTH-03** (must) Password rules: 8–128 characters, not equal to the username, not in the bundled breached-password list (top 100,000).
+- **AUTH-03** (must) Password rules: 8–128 characters, not equal to the username, not in the bundled breached-password list (SecLists `10-million-password-list-top-100000.txt`, MIT, vendored with its licence).
   Verify: "password1" and a 7-character password are rejected with `VALIDATION_ERROR` and a field message.
 - **AUTH-04** (must) Login with username + password creates a server-side session in Redis and sets a cookie.
   Verify: correct credentials return 200 and `Set-Cookie: hmb_session=...; HttpOnly; Secure; SameSite=Lax; Path=/`.
@@ -59,7 +59,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: an unknown username and a wrong password return the same 401 `INVALID_CREDENTIALS` body.
 - **AUTH-06** (must) Account lockout: 5 failed logins for one username within 15 minutes locks login for that username for 15 minutes.
   Verify: the 6th attempt, even with the correct password, returns 429 `RATE_LIMITED` with `Retry-After`; it succeeds after the lock expires (time mocked).
-- **AUTH-07** (must) Per-IP limits: login 5 requests/minute (Nginx and app); register 3/hour; reset request 3/hour.
+- **AUTH-07** (must) Per-IP limits, sized for many students sharing one campus IP (the per-account lockout in AUTH-06 is the main login control): login 30 requests/minute (Nginx `limit_req` with burst 10, and the app); register 20/hour; reset request 10/hour.
   Verify: integration test exceeds each limit and gets 429.
 - **AUTH-08** (must) Sessions expire after 7 days idle or 30 days absolute. The session ID is rotated on login.
   Verify: an expired session returns 401; the session ID before and after login differs.
@@ -76,7 +76,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: without `consent: true` the API returns 422 `CONSENT_REQUIRED`.
 - **ERP-02** (must) The API never sends the ERP password to the ERP itself. It encrypts the password with the worker's public key (sealed box), enqueues a `link_erp` job with only the ciphertext, and returns `202 {job_id}`.
   Verify: the queued job payload contains no plaintext password (test inspects Redis).
-- **ERP-03** (must) The worker logs in to the ERP. On success it stores `erp_username`, the ERP's numeric user ID and `status = active`, caches the ERP token, and runs a first sync in the same job.
+- **ERP-03** (must) The worker logs in to the ERP. On success it stores `erp_username`, the ERP's user ID (as a string) and `status = active`, caches the ERP token, and runs a first sync in the same job.
   Verify: integration test with the mock ERP; `GET /erp/link` shows `active` and `GET /attendance` returns subjects.
 - **ERP-04** (must) Wrong ERP credentials end the job with `ERP_AUTH_INVALID`. Nothing is stored.
   Verify: mock ERP 401; no `erp_links` row exists.
@@ -86,27 +86,29 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: the 6th returns 429.
 - **ERP-07** (must) [token_only] The password ciphertext is used once and discarded. [stored] The ciphertext is saved in `erp_links.secret_ciphertext`; only the worker can decrypt it.
   Verify: [token_only] the column is null after linking; [stored] the API container has no private key (config test).
-- **ERP-08** (must) [token_only] When the cached ERP token has expired, a sync fails with `ERP_SESSION_EXPIRED`. The student refreshes with `POST /erp/refresh {erp_password}`, which follows the same path as ERP-02.
-  Verify: expire the token in Redis; `POST /sync` job ends with `ERP_SESSION_EXPIRED`; refresh then succeeds.
-- **ERP-09** (must) Unlinking deletes the `erp_links` row, the cached token, subjects, attendance, snapshots, semester and calendar rows for that user.
+- **ERP-08** (must) [token_only] When there is no cached ERP token, `POST /sync` returns 409 `ERP_SESSION_EXPIRED` at once and creates no job. If the token stops working during a sync (ERP-11), the job ends with `ERP_SESSION_EXPIRED`. The student refreshes with `POST /erp/refresh {erp_password}`, which follows the same path as ERP-02.
+  Verify: delete the token in Redis; `POST /sync` returns 409 `ERP_SESSION_EXPIRED` and no `sync_jobs` row is created; with the mock ERP set to expire the token mid-sync, the job ends with `ERP_SESSION_EXPIRED`; refresh then succeeds.
+- **ERP-09** (must) Unlinking deletes the `erp_links` row, the cached token, subjects, attendance, snapshots, semester, calendar and holiday rows for that user.
   Verify: all rows gone after `DELETE /erp/link`.
-- **ERP-10** (must) A sync that gets ERP 401 sets `erp_links.status = invalid`, stops scheduled syncs, and tells the student to re-link (web banner + Telegram message if linked).
-  Verify: mock ERP 401 → status `invalid`; the scheduler enqueues nothing for that user.
+- **ERP-10** (must) A 401 on ERP **login** ends the job with `ERP_AUTH_INVALID`. If the user already has a link, it sets `erp_links.status = invalid`, stops scheduled syncs, and tells the student to re-link (web banner + Telegram message if linked).
+  Verify: mock ERP login 401 during a [stored] sync → status `invalid`; the scheduler enqueues nothing for that user.
+- **ERP-11** (must) A 401 on an ERP **data** call drops the cached token. [stored] The worker logs in once more and retries the call; if that login returns 401, ERP-10 applies. [token_only] The job ends with `ERP_SESSION_EXPIRED` and the link stays `active`.
+  Verify: mock ERP data call 401 → [stored] one re-login, then success; [token_only] job error `ERP_SESSION_EXPIRED` and `erp_links.status` still `active`.
 
 ### 3.3 Sync (SYNC)
 
-- **SYNC-01** (must) `POST /sync` enqueues a `sync_user` job and returns `202 {job_id}`. If a sync for that user is queued or running, it returns the existing `job_id`.
+- **SYNC-01** (must) `POST /sync` enqueues a `sync_user` job and returns `202 {job_id}`. If a sync for that user is queued or running, it returns the existing `job_id`. [token_only] With no cached ERP token it returns 409 instead (ERP-08).
   Verify: five rapid calls return one `job_id` and produce one ERP login.
 - **SYNC-02** (must) Manual sync cooldown: one per user per 10 minutes. Within the cooldown it returns 429 `SYNC_COOLDOWN` with `Retry-After`.
   Verify: second call within 10 minutes gets 429.
 - **SYNC-03** (must) `GET /sync/{job_id}` returns `status` (`queued`, `running`, `succeeded`, `failed`), `error_code`, and timestamps. Only the job's owner can read it.
   Verify: another user's job returns 404.
-- **SYNC-04** (must) A sync fetches attendance, courses and the calendar, validates them (section 6), and writes subjects, attendance, the day's snapshot, semester and calendar in **one transaction**.
+- **SYNC-04** (must) A sync fetches attendance, courses and the calendar, validates them (section 6), and writes subjects, attendance, the day's snapshot, semester, calendar entries and holidays in **one transaction**.
   Verify: a fault injected after the first write leaves the previous data unchanged.
-- **SYNC-05** (must) Data that fails validation is not written; the job fails with `ERP_SCHEMA_CHANGED` (shape) or `ERP_DATA_INVALID` (business rules), and an admin alert is raised.
+- **SYNC-05** (must) Data that fails validation is not written (the only write is the anomaly bookkeeping in section 6.3 rule 4); the job fails with `ERP_SCHEMA_CHANGED` (shape) or `ERP_DATA_INVALID` (business rules), and an admin alert is raised.
   Verify: mock ERP returns `present > total`; data unchanged; job error `ERP_DATA_INVALID`.
-- **SYNC-06** (must) Retry policy: `ERP_UNAVAILABLE` and `ERP_RATE_LIMITED` retry up to 3 times at 30 s, 2 min, 10 min (±20% jitter). `ERP_AUTH_INVALID`, `ERP_FORBIDDEN`, `ERP_SCHEMA_CHANGED`, `ERP_DATA_INVALID`, `ERP_SESSION_EXPIRED` never retry.
-  Verify: mock ERP 503 → 4 attempts total; mock 401 → 1 attempt.
+- **SYNC-06** (must) Retry policy: `ERP_UNAVAILABLE` and `ERP_RATE_LIMITED` retry up to 3 times at 30 s, 2 min, 10 min (±20% jitter). `ERP_AUTH_INVALID`, `ERP_FORBIDDEN`, `ERP_SCHEMA_CHANGED`, `ERP_DATA_INVALID`, `ERP_SESSION_EXPIRED` never retry. Link jobs (`link_erp`) retry `ERP_UNAVAILABLE` and `ERP_RATE_LIMITED` only once, after 30 s (±20%), then fail; nothing is stored.
+  Verify: mock ERP 503 → 4 attempts total; mock 401 → 1 attempt; mock 503 during a link → 2 attempts and no `erp_links` row.
 - **SYNC-07** (must) At most 5 ERP jobs run at once across the system.
   Verify: load test with 1,000 queued syncs; the mock ERP never sees more than 5 concurrent sessions.
 - **SYNC-08** (must) Circuit breaker: 10 ERP failures (unavailable, timeout, 429) within 5 minutes opens the circuit for 10 minutes. While open, ERP jobs fail fast with `CIRCUIT_OPEN` and the UI/bot show "ERP unavailable". Then one test request decides whether to close it.
@@ -126,8 +128,8 @@ All formulas are in section 5. The calculator is one module used by the API and 
   Verify: response matches calculator output for fixtures; subjects ordered BELOW, EDGE, OK, NO_CLASSES, then by name.
 - **ATT-02** (must) `GET /attendance/semester` returns per subject: remaining classes `R`, `skips_left_semester` or `CANNOT_RECOVER`, and `semester_end`.
   Verify: fixture with known calendar gives expected R and skips.
-- **ATT-03** (must) `POST /attendance/simulate` accepts either `{subject_id, count}` (skip that subject's next `count` classes) or `{from, to}` (skip every class in a date range). It returns per affected subject: before and after %, status after, `must_attend` after, and whether recovery is still possible before semester end.
-  Verify: DBMS 32/39 skip 1 → 80.0%, OK, can skip 2 after. OS 26/35 skip 1 → 72.2%, BELOW, must attend 4.
+- **ATT-03** (must) `POST /attendance/simulate` accepts either `{subject_id, count}` (skip that subject's next `count` classes) or `{from, to}` (skip every class in a date range). It returns per affected subject: before and after %, status after, `must_attend` after, and whether recovery is still possible before semester end. It also returns `summary: {stay_ok, total_affected}` (`stay_ok` = affected subjects whose status after is `OK` or `EDGE`) and `unaffected`, the subjects with no classes skipped. Clients display these; they never count them.
+  Verify: DBMS 32/39 skip 1 → 80.0%, OK, can skip 2 after. OS 26/35 skip 1 → 72.2%, BELOW, must attend 4. A range affecting DBMS and OS gives `summary {stay_ok: 1, total_affected: 2}` and lists every other subject in `unaffected`.
 - **ATT-04** (must) `GET /calendar/today` returns today's class blocks (IST) with, per block, `safe_to_skip` computed cumulatively per subject (BR-11).
   Verify: a subject with 2 classes today and `can_skip_now = 1` shows the first safe and the second not.
 - **ATT-05** (must) `GET /attendance/history` returns the daily snapshots for the current semester.
@@ -146,9 +148,9 @@ All formulas are in section 5. The calculator is one module used by the API and 
 - **BOT-05** (must) Commands: `/start`, `/status`, `/today`, `/bunk`, `/plan`, `/semester`, `/sync`, `/settings`, `/help`. Every reply ends with the persistent button menu (UI-UX section 6).
 - **BOT-06** (must) `/status` reply matches `GET /attendance` for that user, with the last-updated time and a stale warning when applicable.
 - **BOT-07** (must) `/bunk` without arguments shows subject buttons; choosing one, or `/bunk <subject> [today|tomorrow|<weekday>|<dd-mm>]`, replies with the ATT-03 result. With a day, it covers that subject's classes on that day; without, its next class.
-- **BOT-08** (must) `/plan` offers buttons (Today, Tomorrow, This week, Pick dates) and replies with the ATT-03 range result.
+- **BOT-08** (must) `/plan` offers buttons (Today, Tomorrow, Next 3 days, This week, Pick dates) and replies with the ATT-03 range result.
 - **BOT-09** (must) `/semester` replies with ATT-02.
-- **BOT-10** (must) `/sync` applies SYNC-01/02 and later sends the outcome as a follow-up message.
+- **BOT-10** (must) `/sync` applies SYNC-01/02 and ERP-08, and later sends the outcome as a follow-up message.
 - **BOT-11** (must) Free-text parser: recognises intents (bunk, skip, miss, leave → bunk; status, attendance → status; today → today; plan → plan) and subjects by course code, full name, or acronym of the name's significant words (ignoring "and", "of", "the", "&"), case-insensitive. Ambiguous subject → buttons to choose. Unrecognised → "I didn't get that" + menu.
   Verify: table-driven tests: "can i bunk dbms today", "skip OS tomorrow", "attendance", "bunk ds" (ambiguous between two subjects → buttons).
 - **BOT-12** (must) Unlinked chats get only `/help` and "Link your account at <web URL> → Settings → Connect Telegram."
@@ -158,12 +160,18 @@ All formulas are in section 5. The calculator is one module used by the API and 
   Verify: two syncs with the same BELOW state send one alert.
 - **BOT-16** (should) Morning briefing (if `briefing_on`): at 07:30 IST on days with classes, send today's classes with safe/attend marks. Skipped if no classes today.
 - **BOT-17** (must) If the ERP is not linked or never synced, every data command replies with the next step (link on the web, or "first sync in progress").
+- **BOT-18** (should) Alerts (BOT-15) and briefings (BOT-16) show the time of the sync their data comes from (`synced_at`, in IST).
+  Verify: an alert's text contains the `synced_at` time of the sync that produced it.
+- **BOT-19** (must) `/settings` shows the current Alerts and Morning briefing settings with an inline toggle for each (updating `telegram_links.alerts_on` / `briefing_on`), and a **Disconnect Telegram** button that asks for confirmation before deleting the link.
+  Verify: a toggle flips its column; Disconnect without confirming leaves `telegram_links` unchanged; confirming deletes the row and records an audit event.
+- **BOT-20** (should) Quiet hours 22:00–07:00 IST: alerts and briefings are not sent; they are queued until 07:00. Direct replies and the results of syncs the user asked for are always sent at once.
+  Verify: with the clock at 23:00 IST (mocked), an alert is deferred to 07:00 and a `/sync` result is sent at once.
 
 ### 3.6 Account and privacy (ACC)
 
 - **ACC-01** (must) `GET /me/export` returns a JSON file of everything stored about the user (excluding the password hash and ciphertext).
-- **ACC-02** (must) `DELETE /me` requires the current password. It deletes ERP link data and the Telegram link immediately, logs the user out everywhere, and hard-deletes all remaining rows within 7 days.
-  Verify: ERP and Telegram rows gone at once; cleanup job removes the rest.
+- **ACC-02** (must) `DELETE /me` requires the current password. It immediately replaces the username and email with `deleted-<id>` (so both can be registered again), deletes ERP link data and the Telegram link, logs the user out everywhere, and hard-deletes all remaining rows within 7 days.
+  Verify: ERP and Telegram rows gone at once; registering again with the old username and email succeeds at once; cleanup job removes the rest.
 - **ACC-03** (must) Consent and privacy notice: the ERP link form shows the notice summary and a link to `/privacy`; `users.consent_at` records the time of consent.
 - **ACC-04** (must) Audit events are recorded for: login success/fail, logout, password reset, ERP link/unlink/refresh, Telegram link/unlink, export, delete. IP addresses are stored only as a salted hash.
 
@@ -171,7 +179,9 @@ All formulas are in section 5. The calculator is one module used by the API and 
 
 - **OPS-01** (must) `GET /admin/health` returns: queue depth per queue, jobs succeeded/failed in the last hour by error code, circuit state, last `ERP_SCHEMA_CHANGED` time, count of linked users.
 - **OPS-02** (must) `GET /health` returns 200 if the process is up. `GET /ready` returns 200 only if Postgres and Redis respond within 1 second. Neither calls the ERP.
-- **OPS-03** (must) Retention job (daily 03:00 IST): delete `sync_jobs` older than 30 days, snapshots and audit events older than 365 days, and finish pending account deletions.
+- **OPS-03** (must) Retention job (daily 03:00 IST): delete `sync_jobs` older than 30 days, snapshots, audit events and activity days older than 365 days, and finish pending account deletions.
+- **OPS-04** (must) Activity: the first authenticated web request and the first bot message from a linked chat each IST day upsert `user_activity_days (user_id, day)` with `via_web` / `via_bot` set. PRD success metrics are computed from this table.
+  Verify: two web requests and one bot message on one day give one row with both flags true.
 
 ## 4. Error handling
 
@@ -213,7 +223,7 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 | BR-05 | **Can skip now** = `max(0, ⌊(2000·P − a·T) / a⌋)` |
 | BR-06 | **Must attend** = `max(0, ⌈(a·T − 2000·P) / b⌉)` (consecutive classes attended to pass again) |
 | BR-07 | **One class** = one separate block on the ERP calendar, whatever its length. Two separate blocks of the same subject = 2. |
-| BR-08 | **Remaining `R`** = that subject's class blocks with start after now (IST) and on or before the semester end date, excluding holiday dates. |
+| BR-08 | **Remaining `R`** = that subject's class blocks (`calendar_entries`) with start after now (IST) and on or before the semester end date, excluding days in `holidays`. |
 | BR-09 | **Skips left this semester:** `v = 2000·(P + R) − a·(T + R)`. If `v < 0`: `CANNOT_RECOVER`. Else `min(R, ⌊v / 2000⌋)`. |
 | BR-10 | **Simulate skipping `k` classes:** result is `(P, T + k)`; report BR-03/04 on it and BR-06 for recovery. Recovery is "possible this semester" if `must_attend ≤ R − k`. |
 | BR-11 | **Today marking:** for a subject with classes `c1..cn` today (in time order), `ci` is safe to skip if skipping `c1..ci` keeps BR-02 true. |
@@ -222,7 +232,7 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 | BR-14 | All dates and "today" are in Asia/Kolkata. Timestamps are stored in UTC. |
 | BR-15 | Data is **stale** when `synced_at` is more than 6 hours old. |
 
-**Required calculator tests** (all must pass): the 74.95/74.94 boundary at T = 2000 and T = 40; `T = 0`; `P = T`; `P > T` rejected; `R = 0`; worked examples below; and a brute-force property test comparing BR-02/05/06/09 against step-by-step simulation for every `P ≤ T < 80`, `R < 25`, `t ∈ {60, 65, 70, 75, 80, 85}`.
+**Required calculator tests** (all must pass): the 74.95/74.94 boundary at T = 2000 and T = 40; `T = 0`; `P = T`; `P > T` rejected; `R = 0`; worked examples below; and a brute-force property test comparing BR-02/05/06/09 against step-by-step simulation for every `P ≤ T < 80`, `R < 25`, `t ∈ {50, 55, …, 95}` (every multiple of 5 from 50 to 95).
 
 | P/T | Display | Status | Can skip now | Must attend |
 | --- | --- | --- | --- | --- |
@@ -236,7 +246,7 @@ Notation: `P` = classes attended, `T` = classes held so far, `t` = target percen
 
 ### 6.1 Entities
 
-Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `telegram_links`, `subjects`, `attendance`, `attendance_snapshots`, `semesters`, `calendar_entries`, `sync_jobs`, `audit_events`.
+Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `telegram_links`, `subjects`, `attendance`, `attendance_snapshots`, `semesters`, `calendar_entries`, `holidays`, `sync_jobs`, `audit_events`, `user_activity_days`.
 
 ### 6.2 Input validation
 
@@ -257,15 +267,16 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 1. Shape: required fields present with correct types (Pydantic models in `app/erp/models.py`); otherwise `ERP_SCHEMA_CHANGED`.
 2. Per subject: `0 ≤ P ≤ T ≤ 1000`; otherwise `ERP_DATA_INVALID`.
 3. Subject count 1–30.
-4. Against the previous successful sync, unless the ERP semester number increased: subject count within ±50%, and no subject's `T` decreased by more than 5. A violation is rejected; if the same anomalous result arrives in 3 consecutive syncs, it is accepted and logged as a correction.
+4. Against the previous successful sync, unless the ERP semester number increased: subject count within ±50%, and no subject's `T` decreased by more than 5. A violation is rejected (`ERP_DATA_INVALID`) and its hash (SHA-256 of the normalised, sorted `course_code`/`P`/`T` list) is recorded: if it equals `erp_links.anomaly_hash`, `anomaly_count` goes up by 1; otherwise the hash is stored with `anomaly_count = 1`. When the same hash arrives a third time in a row, the data is accepted and logged as a correction. Any accepted sync resets `anomaly_hash` to NULL and `anomaly_count` to 0. This bookkeeping is the only write a rejected sync makes, and the hash is never logged.
 5. Calendar: semester end ≥ semester start; each class block has start < end; blocks matched to subjects by course code, else by exact normalised name. Unmatched blocks are stored with `subject_id = null`, counted in a metric, and excluded from projections.
 
 ### 6.4 Retention
 
 | Data | Kept for |
 | --- | --- |
-| Account, subjects, attendance, calendar | Until unlink or account deletion |
+| Account, subjects, attendance, calendar, holidays | Until unlink or account deletion |
 | `attendance_snapshots` | 365 days |
+| `user_activity_days` | 365 days |
 | `sync_jobs` | 30 days |
 | `audit_events` | 365 days |
 | Sessions | 7 days idle / 30 days absolute |
@@ -281,7 +292,7 @@ Defined in [ARCHITECTURE.md](ARCHITECTURE.md) section 6: `users`, `erp_links`, `
 | Subject on calendar but not in attendance | Shown in Today with "no attendance yet"; excluded from status |
 | Subject in attendance but not on calendar | Status works; projection shows "schedule unknown" |
 | Semester ended / not started | Projections hidden; status still shown; bot says "no upcoming classes" |
-| Today is a holiday | `/today` says "Holiday: <name if given>"; no briefing sent |
+| Today is a holiday (row in `holidays`) | `/today` says "No classes today: <holiday name>" ("No classes today." if the ERP gives no name); no briefing sent |
 | Class already in progress | Counts as past for R (start ≤ now) |
 | ERP attendance lags the calendar (class held, not yet marked) | Use ERP P/T as truth; show the sync time so the student knows |
 | Student asks about a subject that doesn't exist | Buttons with their subjects |

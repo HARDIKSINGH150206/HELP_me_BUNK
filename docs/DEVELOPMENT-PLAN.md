@@ -55,7 +55,7 @@ The old repo has a production database password and student records in its publi
 | P0-03 | Telegram: revoke the old bot token in @BotFather and create a new one (store it only in a password manager) | — | Old token returns 401 from the Bot API | 0.1 | Todo |
 | P0-04 | Treat the old Fernet key as compromised; it is not reused anywhere | — | Noted in DECISIONS.md | 0.1 | Todo |
 | P0-05 | Tell the ~12 affected students to change their ERP password (their encrypted ERP passwords were in public history) | — | Message sent to each | 0.5 | Todo |
-| P0-06 | Copy the useful knowledge out of the old code into `docs/ERP-CONTRACT.md`: endpoint URLs, request bodies, response field names from `attendance_scraper_v2.py`. **No real values.** | — | ERP-CONTRACT.md filled from the old code | 0.5 | Todo |
+| P0-06 | Copy the useful knowledge out of the old code into `docs/ERP-CONTRACT.md`: endpoint URLs, request bodies, response field names from `attendance_scraper_v2.py`. **No real values.** The v1 code lives outside this repo (old clone or private archive); this is the next task, and ERP-CONTRACT.md is mostly empty until it's done | — | ERP-CONTRACT.md filled from the old code | 0.5 | Todo |
 | P0-07 | Delete real-data files from the laptop: `local_db*.json`, `help_me_bunk.db`, `cookies.txt`, `user_config.json`, `attendance_2026*.json`, `last_scrape_*`, `attendance_page_debug.png`, `.env*` | P0-06 | Files gone; nothing in Trash | 0.1 | Todo |
 | P0-08 | Clean the history (option A or B in section 4) | P0-02, P0-03, P0-06 | `gitleaks detect --log-opts="--all"` finds nothing on a fresh clone | 0.5 | Todo |
 | P0-09 | On `main`: one commit removing all v1 code; add `docs/`, `CLAUDE.md`, `.gitignore`, `.env.example` | P0-08 | `main` contains only docs and config | 0.2 | Todo |
@@ -64,7 +64,7 @@ The old repo has a production database password and student records in its publi
 
 | ID | Task | Depends on | Done when | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P1-01 | Decide D-01 credential mode (`token_only` or `stored`) | — | Recorded in DECISIONS.md | 0.2 | Todo |
+| P1-01 | Decide D-01 credential mode (`token_only` or `stored`), using the measured token lifetime | P1-06 | Recorded in DECISIONS.md | 0.2 | Todo |
 | P1-02 | Decide D-03 product name | — | Recorded; docs and bot name updated | 0.2 | Todo |
 | P1-03 | Decide D-05 hosting (VPS provider, Postgres provider) and D-06 email provider | — | Recorded; accounts created | 0.5 | Todo |
 | P1-04 | Start D-02: write to college IT / ERP vendor describing the app, the privacy design and the traffic limits; ask for approval or read-only access | P1-02 | Email sent; reply tracked in DECISIONS.md | 0.5 | Todo |
@@ -77,21 +77,23 @@ The old repo has a production database password and student records in its publi
 
 | ID | Task | Depends on | SRS / Arch | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P2-01 | Monorepo scaffold per ARCH §4: folders, `Makefile` (`dev`, `test`, `lint`, `types`, `migrate`, `keys`, `openapi`), `.gitignore`, `.dockerignore`, `.env.example` | P0-09 | ARCH §4 | 0.5 | Todo |
+| P2-01 | Monorepo scaffold per ARCH §4: folders, root `README.md`, `Makefile` (`dev`, `test`, `lint`, `types`, `migrate`, `keys`, `openapi`), `.gitignore`, `.dockerignore`, `.env.example` | P0-09 | ARCH §4 | 0.5 | Todo |
 | P2-02 | Backend skeleton: `pyproject.toml` + `uv.lock`, app factory, `Settings` that fails on missing/placeholder secrets, JSON logging with redaction, error handler, `/health`, `/ready` | P2-01 | SEC-01, SEC-07, OPS-02, SRS §4 | 1 | Todo |
 | P2-03 | Tooling: ruff, mypy strict, pytest + pytest-asyncio, pre-commit (ruff, gitleaks), import-linter contracts (ARCH §4 rules) | P2-02 | SEC-02 | 0.5 | Todo |
 | P2-04 | `infra/docker-compose.yml` for dev: postgres, redis, api, worker-erp, worker-bot, scheduler, mock-erp stub, web (Vite) | P2-02 | ARCH §14 | 0.5 | Todo |
 | P2-05 | Backend Dockerfile: one image, non-root user, healthcheck | P2-02 | SEC-06 | 0.5 | Todo |
 | P2-06 | Web skeleton: Vite + React + TS strict, Tailwind with UI-UX §11 tokens, React Router, TanStack Query, `openapi-fetch` client, Vitest | P2-01 | UI-UX §11 | 1 | Todo |
-| P2-07 | CI: `ci-backend.yml` (ruff, mypy, pytest with Postgres + Redis services, `alembic upgrade head`, gitleaks, pip-audit), `ci-web.yml` (lint, typecheck, Vitest, build, bundle size, pnpm audit), path filters | P2-03, P2-06 | ARCH §14 | 1 | Todo |
+| P2-07 | CI: `ci-backend.yml` (ruff, mypy, pytest with Postgres + Redis services, gitleaks, pip-audit), `ci-web.yml` (lint, typecheck, Vitest, build, bundle size, pnpm audit), path filters | P2-03, P2-06 | ARCH §14 | 1 | Todo |
 
 ### Phase 3 — Core domain (weeks 2–3)
+
+P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator is part of the M2 gate.
 
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
 | P3-01 | **Calculator** `app/attendance/rules.py`: pass, display, status, can skip, must attend, skips left this semester, simulate, today marks. Integers only. Tests: worked examples, boundaries, brute-force property test | P2-03 | BR-01…BR-12 | 1.5 | Todo |
-| P3-02 | SQLAlchemy models for all 10 tables + first Alembic migration (with downgrade) | P2-02 | ARCH §6 | 1 | Todo |
-| P3-03 | Redis sessions, register/login/logout, Argon2id, breached-password list, lockout, rate limiter, Origin check | P3-02 | AUTH-01…09, AUTH-11, AUTHZ-01/02 | 2 | Todo |
+| P3-02 | SQLAlchemy models for all 12 tables + first Alembic migration (with downgrade). Done when CI runs `alembic upgrade head` on an empty database (this task adds that CI step) | P2-02, P2-07 | ARCH §6 | 1 | Todo |
+| P3-03 | Redis sessions, register/login/logout, Argon2id, breached-password list, lockout, rate limiter, Origin check, web activity days | P3-02 | AUTH-01…09, AUTH-11, AUTHZ-01/02, OPS-04 (web) | 2 | Todo |
 | P3-04 | Password reset + email sending job | P3-03, P1-03 | AUTH-10 | 1 | Todo |
 | P3-05 | Audit events with hashed IPs | P3-03 | ACC-04 | 0.5 | Todo |
 
@@ -102,10 +104,10 @@ The old repo has a production database password and student records in its publi
 | P4-01 | Mock ERP (`tools/mock-erp`): serves fixtures; admin endpoint to switch to slow, 5xx, 429, 401, changed shape, instant token expiry | P1-07, P2-04 | ARCH §17 | 1 | Todo |
 | P4-02 | ERP Pydantic models + parsers + contract tests over every fixture | P1-07 | SRS 6.3 step 1 | 1 | Todo |
 | P4-03 | `ErpClient` with timeouts, honest User-Agent, error mapping; Redis circuit breaker | P4-01, P4-02 | SYNC-08, ARCH §9 | 1.5 | Todo |
-| P4-04 | `make keys` (sealed-box pair), API-side sealing, `CredentialProvider` for both modes, token cache | P4-03, P1-01 | ERP-02, ERP-07, ERP-08, SYNC-11, SEC-05 | 1 | Todo |
+| P4-04 | `make keys` (sealed-box pair), API-side sealing, `CredentialProvider` for both modes, token cache, data-call 401 handling | P4-03, P1-01 | ERP-02, ERP-07, ERP-08, ERP-11, SYNC-11, SEC-05 | 1 | Todo |
 | P4-05 | `worker-erp`: `link_erp` and `sync_user` jobs, per-user lock, retry policy, `sync_jobs` status updates, `max_jobs=5` | P4-04, P3-02 | ERP-03/04/05, SYNC-06, SYNC-07, REL-04 | 1.5 | Todo |
-| P4-06 | Sync integrity pipeline: validation (SRS 6.3), one-transaction write, calendar matching, snapshot, alert-state diff | P4-05, P3-01 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
-| P4-07 | Routes: `GET/POST/DELETE /erp/link`, `POST /erp/refresh`, `POST /sync`, `GET /sync/{job_id}`; dedup, cooldown, link rate limit, consent | P4-05, P3-03 | ERP-01, ERP-06, ERP-09, ERP-10, SYNC-01…03, ACC-03 | 1 | Todo |
+| P4-06 | Sync integrity pipeline: validation (SRS 6.3) with anomaly tracking, one-transaction write, calendar and holiday replacement, calendar matching, snapshot, alert-state diff | P4-05, P3-01 | SYNC-04, SYNC-05, REL-03 | 2 | Todo |
+| P4-07 | Routes: `GET/POST/DELETE /erp/link`, `POST /erp/refresh`, `POST /sync`, `GET /sync/{job_id}`; dedup, cooldown, link rate limit, consent, [token_only] 409 with no token | P4-05, P3-03 | ERP-01, ERP-06, ERP-08, ERP-09, ERP-10, SYNC-01…03, ACC-03 | 1 | Todo |
 | P4-08 | Scheduler: scheduled syncs [stored], `expire_stuck_jobs`, `retention_cleanup`; [token_only] `web_open`/bot-triggered sync rule | P4-06 | SYNC-09, SYNC-10, OPS-03 | 1 | Todo |
 | P4-09 | Integration test suite for every ERP failure mode (401, 403, 429, 5xx, timeout, bad shape, bad data, token expiry, circuit open, crash mid-sync) | P4-06, P4-07 | M3 gate | 1.5 | Todo |
 
@@ -114,7 +116,7 @@ The old repo has a production database password and student records in its publi
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
 | P5-01 | `GET /attendance`, `/attendance/history`, `/attendance/semester` | P4-06 | ATT-01, ATT-02, ATT-05, BR-15 | 1 | Todo |
-| P5-02 | `POST /attendance/simulate` (subject+count and date range) | P5-01 | ATT-03, BR-10, BR-12 | 1 | Todo |
+| P5-02 | `POST /attendance/simulate` (subject+count and date range), with `summary` and `unaffected` | P5-01 | ATT-03, BR-10, BR-12 | 1 | Todo |
 | P5-03 | `GET /calendar`, `/calendar/today` with cumulative safe marks | P5-01 | ATT-04, BR-11 | 0.5 | Todo |
 | P5-04 | `GET /me`, `PATCH /me/settings`, `GET /me/export`, `DELETE /me` | P3-03 | ATT-06, ACC-01, ACC-02 | 1 | Todo |
 | P5-05 | `GET /admin/health` | P4-05 | OPS-01, AUTHZ-03 | 0.5 | Todo |
@@ -125,10 +127,10 @@ The old repo has a production database password and student records in its publi
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
 | P6-01 | `TelegramClient`, `Update` models, webhook route (secret, private chats, dedup), `worker-bot`, `setWebhook` command | P2-04 | BOT-03, BOT-04 | 1 | Todo |
-| P6-02 | Linking: `POST/DELETE /telegram/link`, `/start <code>`, unlinked-chat replies | P6-01, P3-03 | BOT-01, BOT-02, BOT-12 | 0.5 | Todo |
-| P6-03 | Commands, templates (UI-UX §6), persistent menu, inline keyboards, callbacks: `/status`, `/today`, `/bunk`, `/plan`, `/semester`, `/sync`, `/settings`, `/help` | P6-02, P5-01…03 | BOT-05…10, BOT-17 | 2.5 | Todo |
+| P6-02 | Linking: `POST/DELETE /telegram/link`, `/start <code>`, unlinked-chat replies, bot activity days | P6-01, P3-03 | BOT-01, BOT-02, BOT-12, OPS-04 (bot) | 0.5 | Todo |
+| P6-03 | Commands, templates (UI-UX §6), persistent menu, inline keyboards, callbacks: `/status`, `/today`, `/bunk`, `/plan`, `/semester`, `/sync`, `/settings`, `/help` | P6-02, P5-01…03 | BOT-05…10, BOT-17, BOT-19 | 2.5 | Todo |
 | P6-04 | Free-text parser with table-driven tests | P6-03 | BOT-11 | 1 | Todo |
-| P6-05 | Alerts, morning briefing, quiet hours, blocked-bot handling | P6-03, P4-06 | BOT-15, BOT-16 | 1 | Todo |
+| P6-05 | Alerts, morning briefing, quiet hours, blocked-bot handling | P6-03, P4-06 | BOT-15, BOT-16, BOT-18, BOT-20 | 1 | Todo |
 | P6-06 | Bot rate limit, password-message warning | P6-03 | BOT-13, BOT-14 | 0.5 | Todo |
 
 ### Phase 7 — Web app (weeks 6–8)

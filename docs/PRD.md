@@ -113,8 +113,8 @@ Defined precisely in [SRS](SRS.md) section 5.
 
 | Metric | Target 8 weeks after launch | How measured |
 | --- | --- | --- |
-| Weekly active users (used web or bot in the week) | 300 | `audit_events` + bot message counts |
-| Week-4 retention | ≥ 40% of users who linked ERP | Cohort query |
+| Weekly active users (used web or bot in the week) | 300 | `user_activity_days` |
+| Week-4 retention | ≥ 40% of users who linked ERP | Cohort query on `user_activity_days` |
 | Calculation correctness | 100% agreement with hand-checked samples; 0 reported wrong answers | Unit tests + bug reports |
 | Sync success rate (ERP healthy) | ≥ 98% | `sync_jobs` |
 | Bot reply time p95 (no ERP call) | < 3 s | Worker timing logs |

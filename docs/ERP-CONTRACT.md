@@ -2,6 +2,8 @@
 
 The Acharya ERP has no public API. This document records what the system relies on, so parsers, fixtures and the mock ERP stay in sync. **No real values in this file**: no tokens, roll numbers, names or IDs.
 
+**Status:** mostly unfilled. P0-06 fills it next from the v1 code, which lives outside this repo (old clone or private archive). P1-05 then checks every field against the live ERP.
+
 Base URL: `https://acerp.acharyaerptech.in` (set via `ERP_BASE_URL`).
 
 Request rules for our client:
@@ -19,7 +21,7 @@ Request body: `{ "username": "<erp username>", "password": "<erp password>" }`
 | Response field | Type | Used for | Captured (P1-05) |
 | --- | --- | --- | --- |
 | token | string | `Authorization: Bearer` on later calls | ☐ exact field name |
-| userId | integer | path parameter; `erp_links.erp_user_id` | ☐ exact field name |
+| userId | ☐ exact JSON type; always stored and passed as a string | path parameter; `erp_links.erp_user_id` (text) | ☐ exact field name |
 
 - Wrong credentials: status ☐ (expected 401) and body shape ☐.
 - Token lifetime: ☐ minutes (P1-06) → `ERP_TOKEN_TTL_SECONDS`.
