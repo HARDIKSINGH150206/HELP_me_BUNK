@@ -127,7 +127,7 @@ Top to bottom:
 
 - Header: name, code, status chip.
 - Big %, "26 of 35 attended", action line.
-- **Simulate:** a stepper "Skip next [1] class(es)" (1–10) → shows "After: 72.2% · BELOW · attend 4 to recover". Calls `POST /attendance/simulate` (debounced 300 ms).
+- **Simulate:** a stepper "Skip next [1] class(es)" from 1 to min(10, R), where R is the classes left this semester (SRS BR-10); hidden when R is 0, and 1–10 when R is unknown (subject not on the calendar) → shows "After: 72.2% · BELOW · attend 4 to recover". Calls `POST /attendance/simulate` (debounced 300 ms).
 - **This semester:** "12 classes left · you can skip 2 more" or "Even attending every remaining class leaves you below {target}%".
 - **Upcoming classes:** next 7 days from the calendar.
 - **History:** a small inline-SVG line of daily % for the semester with the target line.
