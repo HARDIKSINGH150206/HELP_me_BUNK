@@ -3,9 +3,9 @@
 The Acharya ERP has no public API. This document records what the system relies on, so parsers, fixtures and the mock ERP stay in sync. **No real values in this file**: no tokens, roll numbers, names or IDs. Values in `{braces}` are placeholders.
 
 **Status (3 Oct 2026):**
-- **Source.** The endpoints below were seen in the browser's network tab on the updated ERP, using the owner's own account. Responses are JSON and send `Access-Control-Allow-Origin: *`.
-- **Login (closes D-07).** Probe run 1 confirmed a plain password login with no CAPTCHA, no OTP and no device check, and a Bearer token.
-- **Fields.** The student-details, courses and attendance fields are recorded below.
+- **Source.** The endpoints below were seen in the browser on the updated ERP, using the owner's own account. Field names and types come from probe runs 1 and 2 (`tools/erp-probe`, structure only).
+- **Login (closes D-07).** A plain password login with no CAPTCHA, no OTP and no device check, returning a Bearer token.
+- **Semester dates.** Not available from the ERP; they come from the admin-entered academic terms (A-35).
 - **Still open.** Every remaining ☐ is *to capture with `tools/erp-probe`* (P1-05).
 
 ## 1. Hosts
@@ -19,38 +19,40 @@ The Acharya ERP has no public API. This document records what the system relies 
 
 - Honest `User-Agent: HELP-me-BUNK/<version> (+<contact URL>)`. No copied browser headers.
 - 5 s connect timeout, 20 s read timeout, TLS verified.
-- Data calls send the login token as `Authorization: Bearer {token}` (confirmed, probe run 1).
+- Data calls send the login token as `Authorization: Bearer {token}` (confirmed).
+- Every response seen wraps its payload as `{ "data": …, "status": int, "success": bool }`.
 - Only the endpoints below. Marks, fees and every other endpoint are **not used** (PRIV-01).
 - **The auid is personal data.**
-  - It is the student's roll number, sent only as the query parameter of §3.2.
-  - It is never logged: logs carry path templates, never filled-in URLs. It is never put in fixtures.
-  - It is never stored anywhere except `erp_links.erp_username`, and only if it turns out to be the login username (☐ to confirm).
-- **Internal identifiers.** `{user_id}`, `{student_id}` and `{semester}` are internal identifiers (PRIV-01). They are stored in `erp_links` (A-33), but never shown to anyone and never logged. Neither is the token.
-- **Student details: read two fields only.**
-  - The §3.2 response contains a lot of personal data: address, mobile number, parents' details and more.
-  - We read **only** `data[].id` and `data[].current_sem`, and discard everything else as soon as the response is parsed.
-  - No other field is ever stored, logged, put in a fixture or kept in a test (PRIV-01).
-- **Login response: read two fields only.** We read only `data.token` and `data.userId`. `data.userName`, `data.role` and `data.userType` are not read, stored or logged; `data.userName` may hold the roll number.
+  - It is the student's roll number, and the login username works as the auid (probe run 2).
+  - It is sent only as the query parameter of §3.2. It is never logged (logs carry path templates, never filled-in URLs) and never put in fixtures.
+  - It is stored only as `erp_links.erp_username`.
+- **Internal identifiers.** `{user_id}`, `{student_id}` and `{semester}` are internal identifiers (PRIV-01). They are stored in `erp_links` (A-33), never shown to anyone and never logged. Neither is the token.
+- **Read only the fields marked "read".** Responses are full of personal data we never touch:
+  - Student details: address, mobile, emails, parents' details, the USN and the auid itself.
+  - Calendar: staff names and IDs.
+  - We read **only** the fields marked "read" below, discard everything else as soon as the response is parsed, and never store, log, or put in a fixture or test any other field (PRIV-01).
 
 ## 3. Endpoints
 
 **Call chain:**
 1. Log in (§3.1) and get `{token}` and `{user_id}`.
 2. Get the student details by auid (§3.2) and read `{student_id}` and `{semester}`. Both are stored in `erp_links` (A-33). Student details are fetched again only when a data call returns 404, or when a new semester begins.
-3. Make the data calls: attendance summary (§3.3), courses (§3.4) and calendar months (§3.6). These can run in parallel.
+3. Make the data calls: the attendance summary (§3.3) and the calendar months (§3.6). These can run in parallel.
 
 ### 3.1 Login
 
 `POST {ERP_AUTH_URL}/api/authenticate`
 
-| Item | Value | Captured |
+Request body: JSON `{ "username": "{erp username}", "password": "{erp password}" }` (plain password).
+
+| Field | Type | Use |
 | --- | --- | --- |
-| Request body | JSON `{ "username": "{erp username}", "password": "{erp password}" }` | ✓ plain password, no CAPTCHA or OTP (probe run 1) |
-| Token field | `data.token`, sent as `Authorization: Bearer {token}` | ✓ (probe run 1) |
-| User ID field (`{user_id}`) | `data.userId`; stored as a string | ✓ (probe run 1); JSON type ☐ |
-| Other fields | `data.userName`, `data.role`, `data.userType` | ✓ present; **not read** |
-| Wrong credentials | status 401 (expected), body shape | ☐ to capture with `tools/erp-probe` |
-| Token lifetime | minutes → `ERP_TOKEN_TTL_SECONDS` (P1-06) | ☐ to measure with `tools/erp-probe --token-lifetime` |
+| `data.token` | string | **Read**: sent as `Authorization: Bearer {token}` |
+| `data.userId` | int | **Read**: stored as a string (`erp_links.erp_user_id`) |
+| `data.userName`, `data.role`, `data.roleId`, `data.userType`, `data.isImpersonation`, `data.adpStatus`, `data.book_chapter_approver_designation` | various | Not read |
+
+- Wrong credentials: status (expected 401) and body shape ☐ to capture with `tools/erp-probe`.
+- Token lifetime: ☐ to measure with `tools/erp-probe --token-lifetime` (P1-06) → `ERP_TOKEN_TTL_SECONDS`.
 
 ### 3.2 Student details (by auid)
 
@@ -58,14 +60,13 @@ The Acharya ERP has no public API. This document records what the system relies 
 
 "Strudent" is the ERP's own spelling; use it as is.
 
-| Value | Field | Captured |
+| Field | Type | Use |
 | --- | --- | --- |
-| `{auid}` | Query parameter: the roll number, probably the login username | ☐ to confirm with `tools/erp-probe` |
-| `{student_id}` | `data[].id` | ✓ (browser) |
-| `{semester}` | `data[].current_sem` | ✓ (probe run 1, browser); type (number or label) ☐ |
+| `data[].id` | int | **Read**: `{student_id}` |
+| `data[].current_sem` | int | **Read**: `{semester}` |
+| Every other field (about 60, including names, address, mobile, emails, parents' details, `usn`, `auid`, fee and program details) | various | **Not read**; personal data, discarded on parse |
 
-- `data` is an array. Which element to use if it ever holds more than one: ☐ to capture with `tools/erp-probe`.
-- Everything else in this response is personal data and is discarded (§2).
+`data` held exactly one element in probe run 2. If it ever holds zero or more than one, the sync fails with `ERP_DATA_INVALID` rather than guess.
 
 ### 3.3 Attendance summary (what the sync reads)
 
@@ -73,40 +74,36 @@ The Acharya ERP has no public API. This document records what the system relies 
 
 One call returns every subject for the semester.
 
-| Field | Meaning | Read? |
+| Field | Type | Use |
 | --- | --- | --- |
-| `data.details[].course_code` | Matches `subjects.course_code` | ✓ read |
-| `data.details[].course_name` | Display name | ✓ read |
-| `data.details[].present` | `P`: classes attended | ✓ read |
-| `data.details[].total` | `T`: classes held | ✓ read |
-| `data.details[].course_id` | ERP course ID (links to §3.4, §3.5) | Not read in MVP |
-| `data.details[].course_short_name` | ERP's short name | Not read in MVP |
-| `data.details[].is_university_course` | `0` or `1`; meaning unknown (D-08) | Not read until D-08 is answered |
-| `data.details[].percentage` | ERP's own percentage | **Ignored**: we compute our own (BR-03) |
+| `data.details[].course_code` | string | **Read**: matches `subjects.course_code` (trimmed) |
+| `data.details[].course_name` | string | **Read**: display name |
+| `data.details[].present` | int | **Read**: `P`, classes attended |
+| `data.details[].total` | int | **Read**: `T`, classes held |
+| `data.details[].course_id` | int | Not read in MVP |
+| `data.details[].course_short_name` | string | Not read in MVP |
+| `data.details[].is_university_course` | int (`0`/`1`) | Not read until D-08 is answered |
+| `data.details[].percentage` | int (rounded) | **Ignored**: we compute our own (BR-03) |
 | `data.overall_percentage` | float | **Ignored**: we compute our own (BR-01) |
 
-- JSON types of `present` and `total`: ☐ to capture with `tools/erp-probe`.
-- Use the exact field names above; anything else is a parse error (`ERP_SCHEMA_CHANGED`).
+- Use the exact field names and types above; anything else is a parse error (`ERP_SCHEMA_CHANGED`).
 - **D-08:** until the college answers, every subject is judged against the target, including those with `is_university_course = 0`.
 
-### 3.4 Courses
+### 3.4 Courses (not called by the sync)
 
 `GET {ERP_API_URL}/api/academic/students/{student_id}/courses`
 
-| Field | Meaning |
-| --- | --- |
-| `data.courses` | Object keyed by semester (`"1"` … `"5"`); each value is a list of courses |
-| `data.courses[{semester}][].course_code` | Course code |
-| `data.courses[{semester}][].course_id` | ERP course ID |
-| `data.courses[{semester}][].course_name` | Course name |
-| `data.courses[{semester}][].type` | Course type (values ☐) |
-| `data.courses[{semester}][].section_id` | Section |
-| `data.courses[{semester}][].batch_id`, `batch_name` | Batch; labs can be batch-level |
-| `data.courses[{semester}][].ac_year_id` | Academic year |
-| `data.year_sems` | List of semesters |
+The subject list comes from §3.3, and calendar entries match subjects by `course_code` (§3.6), so the sync does not need this endpoint. It is recorded for reference and used by the probe's `--token-lifetime`.
 
-- Use `data.courses[{semester}]` with `{semester}` from §3.2.
-- The subject list itself comes from §3.3. Whether courses is needed at all depends on how calendar blocks are matched to subjects (for example, by `course_id` or by batch for labs): ☐ decide once the §3.6 fields are known.
+| Field | Type |
+| --- | --- |
+| `data.courses` | object keyed by semester (`"1"` … `"5"`), each a list of 2–11 courses |
+| `data.courses[{semester}][].course_code`, `course_name`, `course_short_name` | string |
+| `data.courses[{semester}][].course_id`, `ac_year_id`, `year_sem` | int |
+| `data.courses[{semester}][].batch_id`, `batch_assignment_id`, `section_id`, `section_assignment_id`, `course_assignment_id` | int or null |
+| `data.courses[{semester}][].batch_name`, `section_name`, `type`, `course_category_code`, `course_category_name`, `course_assignment_coursecode`, `total_credit` | string or null |
+| `data.year_sems` | list of int |
+| `data.program_type` | string |
 
 ### 3.5 Per-course class history (not used in MVP)
 
@@ -125,37 +122,56 @@ Documented only; neither the sync nor the probe calls it.
 
 `GET {ERP_API_URL}/api/academic/timeTableDetailsOfStudentOrEmployeeForMobile?student_id={student_id}&year={YYYY}&month={M}`
 
-One month per call: class blocks and holidays. A sync fetches every month from today to the semester end.
+One month per call (`month` without a leading zero). A sync fetches every month from today to the current term's end (A-35).
 
-| Field | Captured |
-| --- | --- |
-| Month format (`10` or `010`?) | ☐ to capture with `tools/erp-probe` |
-| Class blocks: date, start time, end time, course code / name / ID, batch | ☐ to capture with `tools/erp-probe` |
-| Holidays: date, name | ☐ to capture with `tools/erp-probe` |
-| Time zone of times (assumed IST) | ☐ to capture with `tools/erp-probe` |
-| Semester start and end dates (in this response, or elsewhere?) | ☐ to capture with `tools/erp-probe` |
+**Shape:**
+- `data` is an array with one element per day of the month: index `i` is day `i + 1`. October gave 31 elements in probe run 2.
+- Each day is an array of 0–6 entries, and each entry is either a class or a holiday.
 
-How labs appear (one block or several, whole class or per batch) must be checked against BR-07 with a real lab day.
+**Classifying entries:** an entry is a **holiday** if it has `holiday_name`; otherwise it is a **class**. In probe run 2, class entries had no holiday fields at all.
 
-### 3.7 Timetable day (comparison only)
+| Class entry field | Type | Use |
+| --- | --- | --- |
+| `course_code` | string | **Read**: match to `subjects.course_code` after trimming whitespace (the ERP sends trailing spaces such as `"BCS501 "`) |
+| `date_of_class` | string `YYYY-MM-DD` | **Read**: day of the class |
+| `start_time`, `end_time` | string `HH:MM` | **Read**: no time zone in the value; taken as IST |
+| `time_table_id` | int | **Read**: see the counting rule below |
+| `active` | bool | **Read**: only `true` counts |
+| `course_id`, `course_name`, `course_short_name`, `course_assignment_coursecode`, `batch_name`, `section_name`, `roomcode`, `is_online`, `interval_type_*`, `timeSlots`, `selected_date`, `student_id` | various | Not read |
+| `present_status` (bool or null), `attendance_status` (int or null) | | Not read: `P` and `T` come only from §3.3 (BR-13) |
+| `employee_name`, `emp_ids` | string | **Not read**: staff personal data |
+
+| Holiday entry field | Type | Use |
+| --- | --- | --- |
+| `holiday_name` | string | **Read**: stored in `holidays.name` |
+| (day index) | | **Read**: the holiday's date is the day the entry appears under |
+| `from_date` | string (date-time) | Not read: time zone unknown, so the day index is used instead |
+| `concat_holiday_name`, `holiday_description`, `holiday_calendar_id`, `leave_id`, `leave_type`, `leave_type_short`, `days_count`, `dept_id`, `job_type_id`, `school_*` | various | Not read |
+
+**Counting rule (BR-07):**
+- Count only class entries with `active = true`.
+- One class is one distinct (`time_table_id`, `date_of_class`) pair. Duplicate entries for the same pair count once.
+- Classes whose trimmed `course_code` matches no subject are stored with `subject_id = null` and excluded from projections (SRS 6.3 rule 5).
+
+### 3.7 Timetable day (not used in MVP)
 
 `GET {ERP_API_URL}/api/academic/timetable/{student_id}?date={YYYY-MM-DD}`
 
-One day's classes. The sync uses §3.6 instead; this endpoint is probed only to cross-check one day against the month view. Field names: ☐ to capture with `tools/erp-probe`.
+One day's classes, redundant with §3.6. It returned an empty `data` array for the day probed. Not used in MVP.
+
+### 3.8 Semester dates: not from the ERP
+
+No ERP response contains semester start or end dates. They come from the college's official academic calendar, entered by the admin once per semester as `academic_terms` and `term_holidays` (A-35, ARCHITECTURE §6, SRS OPS-05…OPS-07).
 
 ## 4. Open questions
 
-1. Login: the wrong-credentials status and body, and the JSON type of `data.userId` (§3.1).
-2. Whether the auid is the login username (§3.2).
-3. The type of `current_sem`, and what to do if `data` holds more than one element (§3.2).
-4. The JSON types of `present` and `total` (§3.3).
-5. **D-08:** does `is_university_course = 0` mean the subject is exempt from the 75% rule? Ask the college (P1-08). Until then, treat all subjects the same.
-6. **Semester dates:** where the semester start and end dates come from (the calendar month endpoint or elsewhere) (§3.6).
-7. **Calendar month fields:** the response fields and nesting, holidays included (§3.6), and the timetable-day fields (§3.7).
-8. How calendar blocks are matched to subjects, and whether courses (§3.4) is needed for that.
-9. Token lifetime (P1-06).
-
-Items 1–4 and 6–9 are to capture with `tools/erp-probe`.
+1. Login: the wrong-credentials status and body (§3.1).
+2. Token lifetime (P1-06).
+3. **D-08:** does `is_university_course = 0` mean the subject is exempt from the 75% rule? Ask the college (P1-08). Until then, treat all subjects the same.
+4. Calendar month (§3.6):
+   - Does a multi-day holiday appear under every day it covers? (`days_count` was null in probe run 2.)
+   - Does a student's calendar contain only their own batch's lab entries?
+5. Courses are keyed `"1"` … `"5"`; check how a new semester appears there once one starts (A-33 refetch).
 
 ## 5. Fixtures
 
@@ -163,9 +179,7 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 - `authenticate.json`
 - `student-details.json`
 - `attendance-summary.json`
-- `courses.json`
 - `calendar-month-{YYYY-MM}.json`
-- `timetable-day.json`
 
 | Scenario | Purpose |
 | --- | --- |
@@ -179,10 +193,10 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 | `invalid-data` | `present > total` (must cause `ERP_DATA_INVALID`) |
 
 **Sanitizing rules:**
-- Replace names with "Student One" and so on.
+- Keep only the fields marked **read** above, plus the `data`/`status`/`success` wrapper. Drop everything else; personal data never appears in a fixture, even sanitized.
 - Replace auids and roll numbers with `TEST0001`.
-- Replace numeric IDs (`user_id`, `student_id`, `course_id`, `section_id`, `batch_id`, `ac_year_id`) with small fake numbers.
-- Drop every student-details field except `id` and `current_sem`, and every login field except `token` and `userId`. Personal data (addresses, phone numbers, parents' details) must never appear in a fixture, even sanitized.
+- Replace numeric IDs (`userId`, `id`, `time_table_id`) with small fake numbers.
+- Keep course codes in the ERP's format, including a trailing space on at least one, so trimming is tested.
 - Keep every remaining field name, type and nesting exactly.
 - Review each file by hand and run gitleaks before committing.
 
@@ -192,4 +206,6 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 | --- | --- | --- |
 | 3 Oct 2026 | ERP updated: separate login and data hosts, new call chain (login → student details by auid → data calls); pre-update endpoints removed | Owner, browser network tab |
 | 3 Oct 2026 | Login and student-details fields recorded; Bearer auth and plain password login confirmed | Probe run 1 + browser |
-| 3 Oct 2026 | No separate attendance ID: the middle number in `getAttendanceData` is a `course_id`. Attendance summary endpoint added as the sync source; courses fields recorded; per-course history documented (not used) | Owner, browser |
+| 3 Oct 2026 | No separate attendance ID: the middle number in `getAttendanceData` is a `course_id`. Attendance summary endpoint added as the sync source; courses fields recorded | Owner, browser |
+| 3 Oct 2026 | Calendar month shape, class/holiday classification and counting rule recorded; timetable-day not used; semester dates not available from the ERP | Owner, browser |
+| 3 Oct 2026 | Field types for login, student details, attendance summary, courses and calendar month; calendar index = day − 1; holiday date from the day index; auid = login username | Probe run 2 |

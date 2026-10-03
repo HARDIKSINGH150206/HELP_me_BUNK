@@ -160,9 +160,22 @@ Top to bottom:
 
 Plain language, one page: what we collect, why, where it's stored, retention (from SRS 6.4), who can see it (nobody but you; the admin sees only totals), how to export and delete, contact, and the date of the last update.
 
-### 4.9 Admin health
+### 4.9 Admin
 
-Four stat tiles (queue depth, sync success rate in the last hour, circuit state, linked users), a table of job failures by error code for the last hour, and the time of the last `ERP_SCHEMA_CHANGED`. No per-user data.
+Two sections on `/admin`. No per-user data anywhere on the page.
+
+**Health.** Four stat tiles (queue depth, sync success rate in the last hour, circuit state, linked users), a table of job failures by error code for the last hour, and the time of the last `ERP_SCHEMA_CHANGED`.
+
+**Academic terms** (SRS OPS-05…OPS-07, A-35). Helper text: "Enter dates from the college's official academic calendar, once per semester."
+
+- **Terms table:** semester, starts on, last working day, notes, number of term holidays, and whether the term is current. Edit and Delete per row. Delete uses a confirmation dialog naming the term and its holidays.
+- **Add/edit term form:**
+  - Fields: Semester (`Stepper` 1–12), Starts on (date), Last working day (date), Notes (optional, up to 500 characters).
+  - Primary action: **Save term**.
+  - Errors:
+    - "The last working day can't be before the start." (422)
+    - "This semester already has a term on these dates." (409 `TERM_CONFLICT`)
+- **Term holidays (optional),** per term: a list of date and name, with Remove on each. An add row with Date (limited to the term's dates) and Name (1–100 characters), and **Add holiday**. Helper text: "Only holidays or exam days the ERP calendar doesn't show."
 
 ## 5. Interaction details
 
@@ -340,6 +353,7 @@ Disconnect asks first: `Disconnect Telegram? You'll stop getting messages here u
 | `ERP_SESSION_EXPIRED` | "Your ERP session expired. Enter your ERP password to refresh." + modal | Same + **Refresh on web** button |
 | `ERP_SCHEMA_CHANGED`, `ERP_DATA_INVALID` | "We couldn't read the ERP's data this time. Your saved data is unchanged, and we've been alerted." | Same |
 | `ERP_FORBIDDEN` | "The ERP refused access. We've been alerted." | Same |
+| Semester dates not set (D-09) | Semester projection and plan recovery show "Semester dates not set yet." | `/semester`: "Semester dates not set yet." |
 | `JOB_TIMEOUT` | "That took too long. Please try again in a few minutes." | Same |
 | `SYNC_COOLDOWN` | Refresh disabled with countdown | "You can sync again in 7 minutes." |
 | `RATE_LIMITED` | "Too many attempts. Try again in 15 minutes." | "Slow down a little. Try again in a bit." |
