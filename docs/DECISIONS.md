@@ -12,7 +12,8 @@ Every architecture or product decision lives here. Add a new row instead of edit
 | D-04 | LLM for free-text messages | None (parser only); add later via tool calls into the calculator | None in MVP | Post-MVP | Deferred |
 | D-05 | Hosting | VPS provider (India region) + managed Postgres (Neon, Supabase or the VPS provider's) | One VPS, 2 vCPU / 4 GB, plus managed Postgres with daily backups | P9-01 | **Open** |
 | D-06 | Email provider for password reset | Any SMTP provider with a free tier | Pick one with a verified sending domain | P3-04 | **Open** |
-| D-07 | The updated ERP login may need CAPTCHA, OTP or device verification. If so, server-side login is not possible without bypassing it, which we will not do. | Official college access (API or approved integration, via D-02); or a user-present login flow where the student completes the ERP's own checks | Find out in P1-05; never bypass CAPTCHA, OTP or device checks. The answer may also decide D-01 | P4-04 | **Open** |
+| D-07 | The updated ERP login may need CAPTCHA, OTP or device verification. If so, server-side login is not possible without bypassing it, which we will not do. | Official college access (API or approved integration, via D-02); or a user-present login flow where the student completes the ERP's own checks | Find out in P1-05; never bypass CAPTCHA, OTP or device checks. The answer may also decide D-01 | P4-04 | **Closed** (A-34) |
+| D-08 | Is a subject with `is_university_course = 0` (ERP attendance summary) exempt from the 75% rule? | Exempt (not judged against the target); or same rule as every other subject | Ask the college office (P1-08). Until answered, treat all subjects the same | — (default applies) | **Open** |
 
 ## Accepted decisions
 
@@ -50,3 +51,5 @@ Every architecture or product decision lives here. Add a new row instead of edit
 | A-30 | 3 Oct 2026 | Skip P0-02 to P0-05 (Atlas rotation, Telegram token revocation, Fernet key note, student notification) | Owner decision |
 | A-31 | 3 Oct 2026 | Fresh start: new private repo HELP_me_BUNK; the old repo and v1 code are not used at all. The ERP contract is captured from scratch with `tools/erp-probe` (P1-05); old ERP notes are unverified (pre-update). Supersedes A-01 | The college ERP has been updated and is more secure |
 | A-32 | 3 Oct 2026 | `redis` (redis-py) approved as the backend's Redis client and added to the approved libraries | It is arq's own dependency; `/ready` (OPS-02), sessions and rate limits need a Redis client |
+| A-33 | 3 Oct 2026 | Store the ERP `student_id` and semester in `erp_links` (`erp_student_id`, `semester_no`). Fetch student details by auid again only when a data call returns 404 or a new semester begins | Saves one ERP call per sync, and the student-details response is full of personal data we want to touch as rarely as possible |
+| A-34 | 3 Oct 2026 | D-07 closed: the updated ERP uses a plain password login (no CAPTCHA, OTP or device check), so server-side login needs no bypass | Confirmed by probe run 1 (ERP-CONTRACT §3.1) |

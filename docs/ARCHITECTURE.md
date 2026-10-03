@@ -201,9 +201,10 @@ erp_links
   user_id uuid PK FK users ON DELETE CASCADE
   erp_username text NOT NULL
   erp_user_id text UNIQUE NOT NULL        -- ERP userId from login, stored as a string
+  erp_student_id text NOT NULL            -- ERP student_id (A-33); internal identifier, never shown or logged
   secret_ciphertext bytea                 -- [stored] sealed box; NULL in token_only
   status text NOT NULL CHECK (status IN ('active','invalid'))
-  semester_no smallint                    -- latest semester seen
+  semester_no smallint                    -- ERP current_sem (A-33); internal identifier, never shown or logged
   last_ok_at timestamptz
   anomaly_hash text                       -- SHA-256 of the last rejected sync's normalised (course_code, P, T) list (SRS 6.3 rule 4)
   anomaly_count smallint NOT NULL DEFAULT 0  -- consecutive rejections with that hash; reset by any accepted sync
@@ -339,8 +340,8 @@ sequenceDiagram
   W->>E: POST {ERP_AUTH_URL}/api/authenticate
   E-->>W: token, user_id
   W->>R: SET erp:token:{user_id}
-  W->>E: student details by auid → student_id, attendance id, semester
-  W->>E: attendance, courses, calendar months (parallel)
+  W->>E: student details by auid → student_id, semester (stored, A-33)
+  W->>E: attendance summary, calendar months (parallel)
   W->>W: validate (SRS 6.3)
   W->>P: one transaction: erp_links, subjects, attendance, semester, calendar, holidays, snapshot
   W->>P: sync_jobs succeeded
@@ -352,7 +353,7 @@ sequenceDiagram
 1. Acquire `lock:sync:{user_id}` (`SET NX EX 120`). If held, exit (the existing job will finish).
 2. Check the circuit. If open: fail with `CIRCUIT_OPEN`.
 3. Get a token from `CredentialProvider`. [token_only] none → `ERP_SESSION_EXPIRED`. [stored] none → unseal and log in.
-4. Fetch the student details by auid (ERP-CONTRACT §3.2), then attendance, courses and the calendar months up to semester end concurrently (5 s connect, 20 s read timeouts). The auid and ERP IDs are never logged.
+4. Use the stored `erp_student_id` and `semester_no`. Fetch student details by auid (ERP-CONTRACT §3.2) only if they are missing, a data call returned 404, or a new semester has begun (A-33). Then fetch the attendance summary and the calendar months up to semester end concurrently (5 s connect, 20 s read timeouts). The auid and ERP IDs are never logged.
 5. Parse into Pydantic models → `ERP_SCHEMA_CHANGED` on failure.
 6. Business validation (SRS 6.3) → `ERP_DATA_INVALID` on failure. A rule 4 failure updates `erp_links.anomaly_hash`/`anomaly_count` (the third identical one is accepted instead).
 7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries and holidays for days ≥ today (IST); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
