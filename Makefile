@@ -27,10 +27,11 @@ test: test-backend test-web ## Backend + web tests
 test-backend: ## Backend tests (pytest)
 	cd apps/backend && uv run pytest
 
-test-integration: ## Integration tests against helpmebunk_test in the dev Postgres (needs make dev)
+test-integration: ## Integration tests: helpmebunk_test in the dev Postgres, Redis db 15 (needs make dev)
 	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '"'"'helpmebunk_test'"'"'" | grep -q 1 || createdb -U "$$POSTGRES_USER" helpmebunk_test'
 	set -a && . ./.env && set +a && cd apps/backend && \
 		TEST_DATABASE_URL="postgresql+asyncpg://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:$${POSTGRES_PORT:-5432}/helpmebunk_test" \
+		TEST_REDIS_URL="redis://localhost:$${REDIS_PORT:-6379}/15" \
 		uv run pytest -m integration
 
 test-web: ## Web tests (Vitest)

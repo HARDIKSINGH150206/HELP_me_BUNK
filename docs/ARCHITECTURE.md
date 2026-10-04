@@ -170,7 +170,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | --- | --- |
 | `core/config.py` | `Settings` (pydantic-settings). Fails at startup if a required value is missing or a placeholder. Separate subsets per process: the API settings have no private key field. |
 | `core/sessions.py` | Redis-backed sessions: `session:{sid}` → `{user_id, created_at, last_seen}`; 7-day idle TTL refreshed on use, 30-day absolute cap. |
-| `core/ratelimit.py` | Fixed-window counters in Redis (`rl:{scope}:{key}:{window}`) with `Retry-After`. |
+| `core/ratelimit.py` | Fixed-window per-IP counters in Redis (`rl:{scope}:{key}:{window}`) with `Retry-After`; per-account login lockout (`login_fail:*`, `login_lock:*`, SRS AUTH-06). Keys use HMACs of the IP or username. |
 | `core/errors.py` | `AppError(code, http_status, message, fields)` and one exception handler producing the SRS error shape. |
 | `core/logging.py` | structlog JSON logs with `request_id`/`job_id`; a redaction processor drops keys matching password, token, cookie, secret, authorization, erp_*. |
 | `attendance/rules.py` | `passes`, `display_tenths`, `status`, `can_skip_now`, `must_attend`, `skips_left_semester`, `simulate`, `today_marks`. Integer maths only (SRS BR-02…BR-12). |
@@ -321,7 +321,9 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 | `lock:sync:{user_id}` | job id | 120 s |
 | `cooldown:sync:{user_id}` | 1 | 600 s |
 | `circuit:erp` | state, failure timestamps, opened_at | — |
-| `rl:{scope}:{key}:{window}` | counter | window length |
+| `rl:{scope}:{key}:{window}` | counter (`key` = HMAC of the IP) | window length |
+| `login_fail:{hmac(username)}` | sorted set of failed-login times (sliding 15 min, SRS AUTH-06) | 15 min |
+| `login_lock:{hmac(username)}` | time the lock ends | 15 min |
 | `tg:link:{code}` | user_id | 600 s |
 | `tg:update:{update_id}` | 1 (dedup) | 24 h |
 | `pwreset:{sha256(token)}` | user_id | 30 min |
@@ -475,7 +477,8 @@ Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_AUTH_URL` (ERP login host), `
 
 - Cookie `hmb_session` = random 256-bit session ID, signed with `SESSION_SECRET`; `HttpOnly; Secure; SameSite=Lax; Path=/`.
 - Session data in Redis (section 7). Rotated on login; all sessions deleted on password reset and account deletion.
-- CSRF: `SameSite=Lax` plus an `Origin` check on every non-GET request.
+- Idle (7 days) and absolute (30 days) limits are checked against the stored `created_at` and `last_seen`; the Redis TTL only cleans up (A-38).
+- CSRF: `SameSite=Lax` plus an `Origin` check on every request other than GET, HEAD and OPTIONS. The Telegram webhook is exempt: Telegram sends no Origin and the route checks its secret header (A-38).
 - The SPA and API share one origin, so there is no CORS configuration in production. Local dev uses the Vite proxy.
 
 ## 12. API conventions

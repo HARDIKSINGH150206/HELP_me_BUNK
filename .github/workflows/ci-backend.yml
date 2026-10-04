@@ -42,9 +42,10 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s
           --health-timeout 3s --health-retries 10
     env:
-      # Integration tests (tests/integration) run against this database; unit
+      # Integration tests (tests/integration) run against this database and Redis db 15; unit
       # tests use the fakes in tests/conftest.py.
       TEST_DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/helpmebunk_test
+      TEST_REDIS_URL: redis://localhost:6379/15
       REDIS_URL: redis://localhost:6379/0
       PGPASSWORD: ci
     steps:

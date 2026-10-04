@@ -5,6 +5,7 @@ description = "HELP-me-BUNK API, workers and scheduler"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.0",
+    "argon2-cffi>=25.1.0",
     "asyncpg>=0.31.0",
     "fastapi>=0.142.2",
     "pydantic>=2.13.5",

@@ -1,0 +1,75 @@
+"""Registration and login (SRS AUTH-01…AUTH-06).
+
+Owns writes to `users`. Logs carry no username, email, password or IP
+(CLAUDE.md hard rule 6).
+"""
+
+import structlog
+from redis.asyncio import Redis
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import ratelimit
+from app.core.errors import AppError
+from app.core.security import hash_password, keyed_hash, needs_rehash, verify_password
+from app.db.models import User
+
+log = structlog.get_logger()
+
+
+def _invalid_credentials() -> AppError:
+    return AppError("INVALID_CREDENTIALS", 401, "Wrong username or password.")
+
+
+async def register_user(db: AsyncSession, username: str, email: str, password: str) -> User:
+    """Create an account. Username and email arrive already lowercased and validated."""
+    user = User(username=username, email=email, password_hash=await hash_password(password))
+    db.add(user)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        detail = str(exc.orig)
+        if "uq_users_username" in detail:
+            raise AppError(
+                "USERNAME_TAKEN", 409, "That username is taken.", {"username": "taken"}
+            ) from None
+        if "uq_users_email" in detail:
+            raise AppError(
+                "EMAIL_TAKEN", 409, "That email is already registered.", {"email": "taken"}
+            ) from None
+        raise
+    log.info("registered")
+    return user
+
+
+async def log_in(
+    db: AsyncSession, redis: Redis, username: str, password: str, key_salt: str
+) -> User:
+    """Check credentials under the per-account lockout (AUTH-06).
+
+    Unknown usernames and wrong passwords fail the same way and count towards
+    the same lockout, so neither reveals whether an account exists (AUTH-05).
+    """
+    username = username.lower()
+    account_key = keyed_hash(username, key_salt)
+    if (left := await ratelimit.lock_remaining(redis, account_key)) is not None:
+        log.info("login_locked")
+        raise ratelimit.rate_limited(left)
+
+    user = await db.scalar(select(User).where(User.username == username, User.deleted_at.is_(None)))
+    ok = await verify_password(user.password_hash if user else None, password)
+    if user is None or not ok:
+        if await ratelimit.record_failure(redis, account_key):
+            log.warning("account_locked")
+        else:
+            log.info("login_failed")
+        raise _invalid_credentials()
+
+    await ratelimit.clear_failures(redis, account_key)
+    if needs_rehash(user.password_hash):
+        new_hash = await hash_password(password)
+        await db.execute(update(User).where(User.id == user.id).values(password_hash=new_hash))
+        await db.commit()
+    return user
