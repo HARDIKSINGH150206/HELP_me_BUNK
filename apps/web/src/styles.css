@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/* Design tokens (docs/UI-UX.md §11). Theme follows the system; the Settings
+   override (P7-06) sets data-theme="light" | "dark" on <html>. */
+
+/* Token names match docs/UI-UX.md §11 exactly. Declared in @theme so Tailwind
+   generates utilities from them (bg-bg, bg-surface, border-border, text-text,
+   text-text-muted, bg-primary, text-on-primary, text-ok, bg-ok-bg, text-edge,
+   bg-edge-bg, text-below, bg-below-bg, outline-focus, text-display … text-caption,
+   rounded-input, rounded-card). `static` emits every variable, used or not. */
+@theme static {
+  --color-*: initial;
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-primary: #4f46e5;
+  --color-on-primary: #ffffff;
+  --color-ok: #15803d;
+  --color-ok-bg: #dcfce7;
+  --color-edge: #b45309;
+  --color-edge-bg: #fef3c7;
+  --color-below: #b91c1c;
+  --color-below-bg: #fee2e2;
+  --color-focus: #4f46e5;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --text-display: 40px;
+  --text-display--line-height: 44px;
+  --text-display--font-weight: 700;
+  --text-h1: 24px;
+  --text-h1--line-height: 32px;
+  --text-h1--font-weight: 700;
+  --text-h2: 18px;
+  --text-h2--line-height: 26px;
+  --text-h2--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-body--font-weight: 400;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-small--font-weight: 400;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 500;
+
+  --radius-input: 8px;
+  --radius-card: 12px;
+}
+
+:root {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: #0b1220;
+    --color-surface: #111a2e;
+    --color-border: #1f2a44;
+    --color-text: #e2e8f0;
+    --color-text-muted: #94a3b8;
+    --color-primary: #818cf8;
+    --color-on-primary: #0b1220;
+    --color-ok: #4ade80;
+    --color-ok-bg: #0f2e1c;
+    --color-edge: #fbbf24;
+    --color-edge-bg: #33260a;
+    --color-below: #f87171;
+    --color-below-bg: #3a1414;
+    --color-focus: #a5b4fc;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-bg: #0b1220;
+  --color-surface: #111a2e;
+  --color-border: #1f2a44;
+  --color-text: #e2e8f0;
+  --color-text-muted: #94a3b8;
+  --color-primary: #818cf8;
+  --color-on-primary: #0b1220;
+  --color-ok: #4ade80;
+  --color-ok-bg: #0f2e1c;
+  --color-edge: #fbbf24;
+  --color-edge-bg: #33260a;
+  --color-below: #f87171;
+  --color-below-bg: #3a1414;
+  --color-focus: #a5b4fc;
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

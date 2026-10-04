@@ -16,7 +16,7 @@ env-dev: ## Create or complete .env for local dev (never overwrites a value you 
 
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
-dev: ## docker compose up (postgres, redis, api, mock-erp; workers, scheduler, web under profile "later")
+dev: ## docker compose up (postgres, redis, api, mock-erp, web; workers and scheduler under profile "later")
 	$(COMPOSE) up
 
 dev-down: ## docker compose down (volumes kept; add -v by hand to drop them)
@@ -28,7 +28,7 @@ test-backend: ## Backend tests (pytest)
 	cd apps/backend && uv run pytest
 
 test-web: ## Web tests (Vitest)
-	$(call not_yet,P2-06)
+	cd apps/web && pnpm test
 
 lint: lint-backend lint-web ## ruff, mypy, import-linter, eslint, tsc
 
@@ -37,7 +37,7 @@ lint-backend: ## ruff check + format check, mypy --strict, import-linter
 		&& uv run mypy app scripts tests && uv run lint-imports
 
 lint-web: ## eslint, tsc
-	$(call not_yet,P2-06)
+	cd apps/web && pnpm lint && pnpm typecheck
 
 types: ## Regenerate apps/web/src/api/schema.d.ts
 	$(call not_yet,P5-06)
