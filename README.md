@@ -30,7 +30,8 @@ docs/          the documents above
 
 ```bash
 make help       # list targets
-make dev        # docker compose up (postgres, redis, api, workers, scheduler, mock-erp, web)
+make dev        # docker compose up (postgres, redis, api, mock-erp; more as they are built)
+make dev-down   # docker compose down
 make test       # backend + web tests
 make lint       # ruff, mypy, import-linter, eslint, tsc
 make migrate    # alembic upgrade head
@@ -46,6 +47,8 @@ Targets whose tools don't exist yet print the task that adds them and exit with 
 Install the git hooks once per clone: `uvx pre-commit install` (gitleaks and ruff run on every commit).
 
 Copy `.env.example` to `.env` and replace every `change-me`. The app refuses to start while a required value is missing or still a placeholder.
+
+`make dev` runs `infra/docker-compose.yml`: Postgres 16, Redis 7, the api on `http://localhost:8000` (`/api/v1/health`, `/api/v1/ready`, `/docs`) and a mock-erp stub on port 8100. All ports bind to localhost only. worker-erp, worker-bot, scheduler and web are defined under the `later` profile until their tasks build them; start them early with `docker compose -f infra/docker-compose.yml --env-file .env --profile later up`.
 
 ## Rules that matter most
 

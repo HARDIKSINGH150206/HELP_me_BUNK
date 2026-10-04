@@ -2,17 +2,22 @@
 # so nothing passes silently. Replace each stub in the task named.
 
 .DEFAULT_GOAL := help
-.PHONY: help dev test test-backend test-web lint lint-backend lint-web types migrate keys openapi
+.PHONY: help dev dev-down test test-backend test-web lint lint-backend lint-web types migrate keys openapi
 
 define not_yet
 	@echo "make $@: added in $(1) (docs/DEVELOPMENT-PLAN.md)" >&2; exit 1
 endef
 
 help: ## List targets
-	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
 
-dev: ## docker compose up (postgres, redis, api, workers, scheduler, mock-erp, web)
-	$(call not_yet,P2-04)
+COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
+
+dev: ## docker compose up (postgres, redis, api, mock-erp; workers, scheduler, web under profile "later")
+	$(COMPOSE) up
+
+dev-down: ## docker compose down (volumes kept; add -v by hand to drop them)
+	$(COMPOSE) down
 
 test: test-backend test-web ## Backend + web tests
 
