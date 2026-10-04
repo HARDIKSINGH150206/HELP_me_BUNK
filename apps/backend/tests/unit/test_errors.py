@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.core.errors import AppError
 from app.main import create_app
+from tests.conftest import FAKE_ENV
 
 SECRET_DETAIL = "db password is hunter2"
 
@@ -44,7 +45,9 @@ def _app_with_test_routes() -> FastAPI:
 async def client() -> AsyncIterator[httpx.AsyncClient]:
     # raise_app_exceptions=False: we want the 500 response, as a real client would get it.
     transport = httpx.ASGITransport(app=_app_with_test_routes(), raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+    # Same-origin, as the SPA would send it (AUTH-11).
+    headers = {"Origin": FAKE_ENV["APP_ORIGIN"]}
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=headers) as c:
         yield c
 
 

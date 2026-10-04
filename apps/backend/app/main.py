@@ -5,14 +5,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import health
+from app.api import auth, health
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import RequestIdMiddleware, configure_logging
+from app.core.origin import OriginCheckMiddleware
 from app.core.redis import close_redis
 from app.db.engine import dispose_engine
 
 API_PREFIX = "/api/v1"
+# Exempt from the Origin check: Telegram sends no Origin; the route checks its secret (A-38).
+ORIGIN_EXEMPT = (f"{API_PREFIX}/telegram/webhook",)
 
 
 @asynccontextmanager
@@ -36,7 +39,12 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if is_dev else None,
         lifespan=lifespan,
     )
+    # Last added runs first: request IDs are bound before the Origin check answers.
+    app.add_middleware(
+        OriginCheckMiddleware, app_origin=settings.APP_ORIGIN, exempt_paths=ORIGIN_EXEMPT
+    )
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(auth.router, prefix=API_PREFIX)
     return app

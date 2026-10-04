@@ -1,4 +1,4 @@
-"""Redis client (ARCHITECTURE §7). Sessions, rate limits and locks arrive later."""
+"""Redis client (ARCHITECTURE §7)."""
 
 import asyncio
 
@@ -14,6 +14,11 @@ def get_redis() -> Redis:
     if _client is None:
         _client = Redis.from_url(get_settings().REDIS_URL, decode_responses=True)
     return _client
+
+
+def as_str(value: bytes | str) -> str:
+    """A reply as `str`. The client decodes replies, but redis-py types them as bytes | str."""
+    return value.decode() if isinstance(value, bytes) else value
 
 
 async def ping_redis(within_s: float = 1.0) -> bool:
