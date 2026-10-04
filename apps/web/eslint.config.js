@@ -24,4 +24,6 @@ export default tseslint.config(
     },
   },
   { files: ["eslint.config.js"], ...tseslint.configs.disableTypeChecked },
+  // Node scripts are type-checked by tsc (checkJs), which already catches undefined names.
+  { files: ["scripts/**/*.mjs"], rules: { "no-undef": "off" } },
 );
