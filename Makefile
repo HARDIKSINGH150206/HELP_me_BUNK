@@ -2,7 +2,7 @@
 # so nothing passes silently. Replace each stub in the task named.
 
 .DEFAULT_GOAL := help
-.PHONY: help env-dev dev dev-down test test-backend test-web lint lint-backend lint-web types migrate keys openapi
+.PHONY: help env-dev dev dev-down test test-backend test-integration test-web lint lint-backend lint-web types migrate keys openapi
 
 define not_yet
 	@echo "make $@: added in $(1) (docs/DEVELOPMENT-PLAN.md)" >&2; exit 1
@@ -27,6 +27,12 @@ test: test-backend test-web ## Backend + web tests
 test-backend: ## Backend tests (pytest)
 	cd apps/backend && uv run pytest
 
+test-integration: ## Integration tests against helpmebunk_test in the dev Postgres (needs make dev)
+	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '"'"'helpmebunk_test'"'"'" | grep -q 1 || createdb -U "$$POSTGRES_USER" helpmebunk_test'
+	set -a && . ./.env && set +a && cd apps/backend && \
+		TEST_DATABASE_URL="postgresql+asyncpg://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:$${POSTGRES_PORT:-5432}/helpmebunk_test" \
+		uv run pytest -m integration
+
 test-web: ## Web tests (Vitest)
 	cd apps/web && pnpm test
 
@@ -34,7 +40,7 @@ lint: lint-backend lint-web ## ruff, mypy, import-linter, eslint, tsc
 
 lint-backend: ## ruff check + format check, mypy --strict, import-linter
 	cd apps/backend && uv run ruff check . && uv run ruff format --check . \
-		&& uv run mypy app scripts tests && uv run lint-imports
+		&& uv run mypy app scripts tests migrations && uv run lint-imports
 
 lint-web: ## eslint, tsc
 	cd apps/web && pnpm lint && pnpm typecheck
@@ -42,8 +48,8 @@ lint-web: ## eslint, tsc
 types: ## Regenerate apps/web/src/api/schema.d.ts
 	$(call not_yet,P5-06)
 
-migrate: ## alembic upgrade head
-	$(call not_yet,P3-02)
+migrate: ## alembic upgrade head (dev database, inside the running dev stack)
+	$(COMPOSE) exec api uv run --no-sync alembic upgrade head
 
 keys: ## Generate a sealed-box key pair (prints both keys)
 	cd apps/backend && uv run python -m scripts.keys

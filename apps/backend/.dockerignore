@@ -6,5 +6,6 @@
 !.python-version
 !app/
 !migrations/
+!alembic.ini
 **/__pycache__
 **/*.py[cod]

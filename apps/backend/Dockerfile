@@ -31,6 +31,7 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
+COPY alembic.ini ./
 COPY app ./app
 COPY migrations ./migrations
 

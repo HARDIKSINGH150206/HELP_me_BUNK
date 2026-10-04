@@ -35,7 +35,8 @@ make dev        # docker compose up (postgres, redis, api, mock-erp, web; more a
 make dev-down   # docker compose down
 make test       # backend + web tests
 make lint       # ruff, mypy, import-linter, eslint, tsc
-make migrate    # alembic upgrade head
+make migrate    # alembic upgrade head on the dev database (inside the dev stack)
+make test-integration  # integration tests against helpmebunk_test in the dev Postgres
 make openapi    # export the OpenAPI schema
 make types      # regenerate apps/web/src/api/schema.d.ts
 make keys       # generate a sealed-box key pair for local dev
@@ -58,6 +59,10 @@ make env-dev && make dev
 Web: `cd apps/web && pnpm install`, then `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm typecheck` or `pnpm build`. With the api running, `pnpm gen:api` regenerates `src/api/schema.d.ts` from its OpenAPI schema. After `pnpm build`, `pnpm size` checks the first-load JS budget (200 KB gzipped, SRS PERF-05).
 
 The deployable backend image (api, workers, scheduler) builds with `docker build -t helpmebunk-backend apps/backend`.
+
+Database: models are in `apps/backend/app/db/models.py`. A schema change needs a new Alembic migration (`cd apps/backend && uv run alembic revision --autogenerate -m "..."`, then review it by hand), with a working downgrade; CI fails if the models and migrations differ (`alembic check`). Integration tests refuse any database whose name doesn't end in `_test`.
+
+After pulling a change to backend dependencies, restart the stack (`make dev-down && make dev`): the api reloads code on change, and would otherwise import a package before `backend-deps` has installed it.
 
 For staging and production, set every value yourself. The app refuses to start while a required value is missing or still a placeholder, and there `SENTRY_DSN_API` is required too.
 
