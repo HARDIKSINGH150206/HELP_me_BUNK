@@ -1,0 +1,10 @@
+# Build context is apps/backend (the root .dockerignore does not apply here).
+# Only what the Dockerfile copies is needed; keep secrets, caches and tests out.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!app/
+!migrations/
+**/__pycache__
+**/*.py[cod]
