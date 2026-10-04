@@ -189,8 +189,8 @@ All IDs are UUID v7 (`uuid7()` generated in the app). All timestamps are `timest
 ```
 users
   id uuid PK
-  username text UNIQUE NOT NULL           -- lowercase
-  email text UNIQUE NOT NULL              -- lowercase
+  username text UNIQUE NOT NULL CHECK (username = lower(username))
+  email text UNIQUE NOT NULL CHECK (email = lower(email))
   password_hash text NOT NULL             -- argon2id
   target_pct smallint NOT NULL DEFAULT 75 CHECK (target_pct BETWEEN 50 AND 95)
   is_admin boolean NOT NULL DEFAULT false
@@ -226,7 +226,7 @@ subjects
   course_code text NOT NULL
   name text NOT NULL
   semester_no smallint NOT NULL
-  alert_state text NOT NULL DEFAULT 'OK'  -- last status alerted: OK | EDGE | BELOW | NO_CLASSES
+  alert_state text NOT NULL DEFAULT 'OK' CHECK (alert_state IN ('OK','EDGE','BELOW','NO_CLASSES'))  -- last status alerted
   UNIQUE (user_id, course_code)
 
 attendance
@@ -283,7 +283,8 @@ sync_jobs
   status text NOT NULL CHECK (status IN ('queued','running','succeeded','failed'))
   attempt smallint NOT NULL DEFAULT 0
   error_code text
-  created_at, started_at, finished_at timestamptz
+  created_at timestamptz NOT NULL DEFAULT now()
+  started_at, finished_at timestamptz
   INDEX (user_id, created_at DESC), INDEX (status, created_at)
 
 audit_events
@@ -308,6 +309,7 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 - In the same transaction, for the fetched range (ARCHITECTURE §8.2 step 4), `calendar_entries` from 14 days ago onward and `holidays` from today onward are deleted and re-inserted from the new data (no upserts). Older days keep what they had, so the weekly pattern always has its 14-day history. Estimated future classes are never stored (D-10).
 - A sync rejected by SRS 6.3 rule 4 writes only `erp_links.anomaly_hash` and `anomaly_count`, in its own small transaction.
 - Every schema change is an Alembic migration. Migrations must be reversible (`downgrade` implemented) unless the PR states why not.
+- Models live in `app/db/models.py` (constraint names follow its naming convention). CI applies the migrations to an empty database, runs `alembic check` (models and migrations must match) and tests the downgrade.
 
 ## 7. Redis keys
 

@@ -28,8 +28,9 @@ def _not_placeholder(value: str) -> str:
 Required = Annotated[str, AfterValidator(_not_placeholder)]
 
 
-class CommonSettings(BaseSettings):
-    """Settings every process needs."""
+class DatabaseSettings(BaseSettings):
+    """Only the database URL: what `alembic` needs, so a one-off migrate
+    container gets no other secrets (ARCHITECTURE §14)."""
 
     # Environment variables only (ARCHITECTURE §10); docker compose loads .env for dev.
     model_config = SettingsConfigDict(
@@ -38,13 +39,7 @@ class CommonSettings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    APP_ENV: Literal["dev", "staging", "production"]
     DATABASE_URL: Required
-    REDIS_URL: Required
-    TZ_DISPLAY: Required = "Asia/Kolkata"
-    # Required in staging and production. In dev, empty turns Sentry off (no account
-    # needed); a placeholder is still rejected everywhere.
-    SENTRY_DSN_API: str = ""
 
     @field_validator("DATABASE_URL")
     @classmethod
@@ -53,6 +48,17 @@ class CommonSettings(BaseSettings):
             if value.startswith(prefix):
                 return "postgresql+asyncpg://" + value.removeprefix(prefix)
         return value
+
+
+class CommonSettings(DatabaseSettings):
+    """Settings every process needs."""
+
+    APP_ENV: Literal["dev", "staging", "production"]
+    REDIS_URL: Required
+    TZ_DISPLAY: Required = "Asia/Kolkata"
+    # Required in staging and production. In dev, empty turns Sentry off (no account
+    # needed); a placeholder is still rejected everywhere.
+    SENTRY_DSN_API: str = ""
 
     @field_validator("SENTRY_DSN_API")
     @classmethod

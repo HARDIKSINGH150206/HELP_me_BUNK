@@ -30,10 +30,10 @@ jobs:
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
-          POSTGRES_DB: ci
+          POSTGRES_DB: helpmebunk_test
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U ci -d ci" --health-interval 5s
+          --health-cmd "pg_isready -U ci -d helpmebunk_test" --health-interval 5s
           --health-timeout 3s --health-retries 10
       redis:
         image: redis:7-alpine
@@ -42,9 +42,11 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s
           --health-timeout 3s --health-retries 10
     env:
-      # For integration tests (P3+); unit tests use the fakes in tests/conftest.py.
-      DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/ci
+      # Integration tests (tests/integration) run against this database; unit
+      # tests use the fakes in tests/conftest.py.
+      TEST_DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/helpmebunk_test
       REDIS_URL: redis://localhost:6379/0
+      PGPASSWORD: ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,8 +61,20 @@ jobs:
         run: uv sync --frozen
       - name: Lint, format, types, import contracts
         run: make lint-backend
-      - name: Tests
+      - name: Tests (unit + integration)
         run: make test-backend
+      # P3-02 done-when: migrations apply to an empty database, the models match
+      # them (alembic check), and downgrade works.
+      - name: Migrations on an empty database
+        working-directory: apps/backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/helpmebunk_migrate_test
+        run: |
+          createdb -h localhost -U ci helpmebunk_migrate_test
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
 
   audit:
     runs-on: ubuntu-latest
