@@ -40,7 +40,7 @@ def test_short_session_secret_fails(monkeypatch: pytest.MonkeyPatch) -> None:  #
         get_settings()
 
 
-def test_empty_sentry_dsn_allowed_but_placeholder_rejected(
+def test_empty_sentry_dsn_allowed_in_dev_but_placeholder_rejected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # SEC-01
     monkeypatch.setenv("SENTRY_DSN_API", "")
@@ -49,6 +49,20 @@ def test_empty_sentry_dsn_allowed_but_placeholder_rejected(
     monkeypatch.setenv("SENTRY_DSN_API", "change-me")
     with pytest.raises(ValidationError):
         get_settings()
+
+
+@pytest.mark.parametrize("env", ["staging", "production"])
+def test_sentry_dsn_required_outside_dev(
+    monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:  # SEC-01
+    monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("SENTRY_DSN_API", "")
+    with pytest.raises(ValidationError) as exc:
+        get_settings()
+    assert "SENTRY_DSN_API" in str(exc.value)
+    get_settings.cache_clear()
+    monkeypatch.setenv("SENTRY_DSN_API", "https://public@sentry.example.invalid/1")
+    assert get_settings().APP_ENV == env
 
 
 @pytest.mark.parametrize("prefix", ["postgres://", "postgresql://"])

@@ -10,9 +10,9 @@ startup (SRS SEC-01). Error messages name the variable, never its value.
 """
 
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, field_validator
+from pydantic import AfterValidator, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PLACEHOLDERS = frozenset({"change-me", "changeme", "placeholder", "todo", "xxx"})
@@ -42,7 +42,8 @@ class CommonSettings(BaseSettings):
     DATABASE_URL: Required
     REDIS_URL: Required
     TZ_DISPLAY: Required = "Asia/Kolkata"
-    # Empty means Sentry is off (no account needed for local dev); a placeholder is rejected.
+    # Required in staging and production. In dev, empty turns Sentry off (no account
+    # needed); a placeholder is still rejected everywhere.
     SENTRY_DSN_API: str = ""
 
     @field_validator("DATABASE_URL")
@@ -57,6 +58,12 @@ class CommonSettings(BaseSettings):
     @classmethod
     def _dsn_not_placeholder(cls, value: str) -> str:
         return value if value == "" else _not_placeholder(value)
+
+    @model_validator(mode="after")
+    def _sentry_required_outside_dev(self) -> Self:
+        if self.APP_ENV != "dev" and self.SENTRY_DSN_API == "":
+            raise ValueError("SENTRY_DSN_API is required when APP_ENV is staging or production")
+        return self
 
 
 class ApiSettings(CommonSettings):

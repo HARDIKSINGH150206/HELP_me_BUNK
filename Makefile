@@ -2,7 +2,7 @@
 # so nothing passes silently. Replace each stub in the task named.
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-down test test-backend test-web lint lint-backend lint-web types migrate keys openapi
+.PHONY: help env-dev dev dev-down test test-backend test-web lint lint-backend lint-web types migrate keys openapi
 
 define not_yet
 	@echo "make $@: added in $(1) (docs/DEVELOPMENT-PLAN.md)" >&2; exit 1
@@ -10,6 +10,9 @@ endef
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
+
+env-dev: ## Create or complete .env for local dev (never overwrites a value you set)
+	cd apps/backend && uv run python -m scripts.env_dev --example ../../.env.example --env ../../.env
 
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
@@ -31,7 +34,7 @@ lint: lint-backend lint-web ## ruff, mypy, import-linter, eslint, tsc
 
 lint-backend: ## ruff check + format check, mypy --strict, import-linter
 	cd apps/backend && uv run ruff check . && uv run ruff format --check . \
-		&& uv run mypy app tests && uv run lint-imports
+		&& uv run mypy app scripts tests && uv run lint-imports
 
 lint-web: ## eslint, tsc
 	$(call not_yet,P2-06)
@@ -42,8 +45,8 @@ types: ## Regenerate apps/web/src/api/schema.d.ts
 migrate: ## alembic upgrade head
 	$(call not_yet,P3-02)
 
-keys: ## Generate a sealed-box key pair for local dev
-	$(call not_yet,P4-04)
+keys: ## Generate a sealed-box key pair (prints both keys)
+	cd apps/backend && uv run python -m scripts.keys
 
 openapi: ## Export the OpenAPI schema
 	$(call not_yet,P5-06)
