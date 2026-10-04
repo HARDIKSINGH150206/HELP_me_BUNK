@@ -132,6 +132,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 │   │   │   ├── services/         # sync, users, calendar, notifications, export
 │   │   │   └── jobs/             # Arq job functions
 │   │   ├── migrations/           # Alembic
+│   │   ├── scripts/              # dev commands run by the Makefile (keys, env-dev); never imported by app/
 │   │   ├── tests/{unit,integration,contract}/
 │   │   ├── pyproject.toml
 │   │   ├── uv.lock
@@ -444,7 +445,7 @@ The mode is one setting, `ERP_CREDENTIAL_MODE`. Code paths differ only in `erp/c
 
 ### Sealed boxes
 
-- A Curve25519 key pair is generated once per environment (`make keys`).
+- A Curve25519 key pair is generated once per environment (`make keys`, PyNaCl). Both keys are stored as base64 of the raw 32 bytes. `make env-dev` generates one for local dev.
 - `ERP_SEAL_PUBLIC_KEY` is given to `api`. `ERP_SEAL_PRIVATE_KEY` is given only to `worker-erp`.
 - The API encrypts `erp_password` with `nacl.public.SealedBox(public_key)`. The plaintext lives only in the request handler's memory and is never logged.
 - Key rotation: generate a new pair; [stored] users must re-enter their ERP password (old ciphertexts are deleted).

@@ -94,6 +94,7 @@ async def test_docs_enabled_in_dev(client: httpx.AsyncClient) -> None:  # SEC-07
 async def test_docs_disabled_outside_dev(monkeypatch: pytest.MonkeyPatch, env: str) -> None:
     # SEC-07
     monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("SENTRY_DSN_API", "https://public@sentry.example.invalid/1")
     transport = httpx.ASGITransport(app=create_app())
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         for path in ("/docs", "/redoc", "/openapi.json"):
