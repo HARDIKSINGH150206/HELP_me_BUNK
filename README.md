@@ -31,7 +31,7 @@ docs/          the documents above
 ```bash
 make help       # list targets
 make env-dev    # create or complete .env for local dev
-make dev        # docker compose up (postgres, redis, api, mock-erp; more as they are built)
+make dev        # docker compose up (postgres, redis, api, mock-erp, web; more as they are built)
 make dev-down   # docker compose down
 make test       # backend + web tests
 make lint       # ruff, mypy, import-linter, eslint, tsc
@@ -55,11 +55,13 @@ make env-dev && make dev
 
 `make env-dev` creates `.env` from `.env.example` if it is missing, then fills only empty or `change-me` values with working local ones: random secrets, a real sealed-box key pair, a fake Telegram bot token, `APP_ORIGIN=http://localhost:5173`, `ERP_CREDENTIAL_MODE=token_only` and the `POSTGRES_*` values. It never changes a value you have set and prints variable names only, never values. Keep `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to letters, digits and `. _ ~ -`, because compose puts them into the database URL unencoded; `make env-dev` warns if they are not.
 
+Web: `cd apps/web && pnpm install`, then `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm typecheck` or `pnpm build`. With the api running, `pnpm gen:api` regenerates `src/api/schema.d.ts` from its OpenAPI schema.
+
 The deployable backend image (api, workers, scheduler) builds with `docker build -t helpmebunk-backend apps/backend`.
 
 For staging and production, set every value yourself. The app refuses to start while a required value is missing or still a placeholder, and there `SENTRY_DSN_API` is required too.
 
-`make dev` runs `infra/docker-compose.yml`: Postgres 16, Redis 7, the api on `http://localhost:8000` (`/api/v1/health`, `/api/v1/ready`, `/docs`) and a mock-erp stub on port 8100. All ports bind to localhost only. worker-erp, worker-bot, scheduler and web are defined under the `later` profile until their tasks build them; start them early with `docker compose -f infra/docker-compose.yml --env-file .env --profile later up`.
+`make dev` runs `infra/docker-compose.yml`: Postgres 16, Redis 7, the api on `http://localhost:8000` (`/api/v1/health`, `/api/v1/ready`, `/docs`), a mock-erp stub on port 8100 and the web app on `http://localhost:5173` (Vite proxies `/api` to the api). All ports bind to localhost only. worker-erp, worker-bot and scheduler are defined under the `later` profile until their tasks build them; start them early with `docker compose -f infra/docker-compose.yml --env-file .env --profile later up`.
 
 ## Rules that matter most
 

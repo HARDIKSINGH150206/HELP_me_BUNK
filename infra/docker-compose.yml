@@ -167,8 +167,10 @@ services:
 
   web:
     image: node:22-alpine
-    profiles: [later]  # P2-06 removes this line
     working_dir: /web
+    environment:
+      API_PROXY_TARGET: http://api:8000
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     volumes:
       - ../apps/web:/web
       - web-node-modules:/web/node_modules

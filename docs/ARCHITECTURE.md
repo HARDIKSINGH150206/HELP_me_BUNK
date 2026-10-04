@@ -102,7 +102,7 @@ CLAUDE.md rule 8 means: a library or tool not in this table needs the owner's ap
 | Backend runtime | fastapi, uvicorn, pydantic, pydantic-settings, sqlalchemy, asyncpg, redis, alembic, arq, httpx, structlog, argon2-cffi, pynacl, uuid-utils (uuid7), sentry-sdk |
 | Backend dev and test | pytest, pytest-asyncio, ruff, mypy, import-linter |
 | Web runtime | react, react-dom, react-router, @tanstack/react-query, openapi-fetch, tailwindcss, lucide-react, @fontsource-variable/inter, qrcode.react, @sentry/react |
-| Web dev and test | typescript, vite, @vitejs/plugin-react, @tailwindcss/vite, openapi-typescript, eslint, typescript-eslint, vitest, @playwright/test, @axe-core/playwright |
+| Web dev and test | typescript, vite, @vitejs/plugin-react, @tailwindcss/vite, openapi-typescript, eslint, @eslint/js, typescript-eslint, eslint-plugin-react-hooks, vitest, @testing-library/react (+ its peer @testing-library/dom), jsdom, @types/react, @types/react-dom, @types/node, @playwright/test, @axe-core/playwright |
 | Tooling and infra (not app dependencies) | uv, pnpm, pre-commit, gitleaks, pip-audit, k6, Nginx, certbot, Docker Compose |
 | Data | Breached-password list: SecLists `10-million-password-list-top-100000.txt` (MIT), vendored in the backend with its licence file |
 

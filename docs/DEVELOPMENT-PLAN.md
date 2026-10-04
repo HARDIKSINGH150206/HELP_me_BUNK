@@ -80,7 +80,7 @@ The old repo had a production database password and student records in its publi
 | P2-03 | Tooling: ruff, mypy strict, pytest + pytest-asyncio, pre-commit (ruff, gitleaks), import-linter contracts (ARCH §4 rules) | P2-02 | SEC-02 | 0.5 | Done |
 | P2-04 | `infra/docker-compose.yml` for dev: postgres, redis, api, worker-erp, worker-bot, scheduler, mock-erp stub, web (Vite) | P2-02 | ARCH §14 | 0.5 | Done |
 | P2-05 | Backend Dockerfile: one image, non-root user, healthcheck | P2-02 | SEC-06 | 0.5 | Done |
-| P2-06 | Web skeleton: Vite + React + TS strict, Tailwind with UI-UX §11 tokens, React Router, TanStack Query, `openapi-fetch` client, Vitest | P2-01 | UI-UX §11 | 1 | Todo |
+| P2-06 | Web skeleton: Vite + React + TS strict, Tailwind with UI-UX §11 tokens, React Router, TanStack Query, `openapi-fetch` client, Vitest | P2-01 | UI-UX §11 | 1 | Done |
 | P2-07 | CI: `ci-backend.yml` (ruff, mypy, pytest with Postgres + Redis services, gitleaks, pip-audit), `ci-web.yml` (lint, typecheck, Vitest, build, bundle size, pnpm audit), path filters | P2-03, P2-06 | ARCH §14 | 1 | Todo |
 
 ### Phase 3 — Core domain (weeks 2–3)
