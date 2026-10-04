@@ -2,7 +2,7 @@
 # so nothing passes silently. Replace each stub in the task named.
 
 .DEFAULT_GOAL := help
-.PHONY: help dev test test-backend test-web lint types migrate keys openapi
+.PHONY: help dev test test-backend test-web lint lint-backend lint-web types migrate keys openapi
 
 define not_yet
 	@echo "make $@: added in $(1) (docs/DEVELOPMENT-PLAN.md)" >&2; exit 1
@@ -22,8 +22,14 @@ test-backend: ## Backend tests (pytest)
 test-web: ## Web tests (Vitest)
 	$(call not_yet,P2-06)
 
-lint: ## ruff, mypy, import-linter, eslint, tsc
-	$(call not_yet,P2-03 (backend) and P2-06 (web))
+lint: lint-backend lint-web ## ruff, mypy, import-linter, eslint, tsc
+
+lint-backend: ## ruff check + format check, mypy --strict, import-linter
+	cd apps/backend && uv run ruff check . && uv run ruff format --check . \
+		&& uv run mypy app tests && uv run lint-imports
+
+lint-web: ## eslint, tsc
+	$(call not_yet,P2-06)
 
 types: ## Regenerate apps/web/src/api/schema.d.ts
 	$(call not_yet,P5-06)

@@ -73,4 +73,4 @@ class ApiSettings(CommonSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> ApiSettings:
-    return ApiSettings()  # type: ignore[call-arg]  # values come from the environment
+    return ApiSettings()  # values come from the environment

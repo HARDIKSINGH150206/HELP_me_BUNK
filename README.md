@@ -43,6 +43,8 @@ Targets whose tools don't exist yet print the task that adds them and exit with 
 
 ## Local setup
 
+Install the git hooks once per clone: `uvx pre-commit install` (gitleaks and ruff run on every commit).
+
 Copy `.env.example` to `.env` and replace every `change-me`. The app refuses to start while a required value is missing or still a placeholder.
 
 ## Rules that matter most

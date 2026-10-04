@@ -1,0 +1,19 @@
+# Install once per clone: uvx pre-commit install
+# Run on everything:       uvx pre-commit run --all-files
+# Hooks are pinned; keep the ruff rev equal to the ruff version in apps/backend/uv.lock.
+repos:
+  # No secrets in the repo (SRS SEC-02, CLAUDE.md hard rule 1).
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # Lint and format the backend with the config in apps/backend/pyproject.toml.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.10
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^apps/backend/
+      - id: ruff-format
+        files: ^apps/backend/
