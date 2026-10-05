@@ -6,12 +6,13 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.0",
     "argon2-cffi>=25.1.0",
+    "arq>=0.28",
     "asyncpg>=0.31.0",
     "fastapi>=0.142.2",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "pynacl>=1.6.2",
-    "redis>=8.1.0",
+    "redis>=5.2,<6",
     "sqlalchemy[asyncio]>=2.0,<2.1",
     "structlog>=26.1.0",
     "uuid-utils>=1.0.0",
@@ -90,3 +91,10 @@ name = "erp/ is used only by services and jobs (the api process never builds the
 type = "forbidden"
 source_modules = ["app.main", "app.api", "app.bot", "app.db", "app.core", "app.attendance"]
 forbidden_modules = ["app.erp"]
+
+[[tool.importlinter.contracts]]
+name = "Only worker-bot sends email (the api process never has SMTP settings)"
+type = "forbidden"
+source_modules = ["app.main", "app.api"]
+forbidden_modules = ["app.core.mail", "app.jobs", "app.worker_bot"]
+allow_indirect_imports = true

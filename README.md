@@ -31,7 +31,7 @@ docs/          the documents above
 ```bash
 make help       # list targets
 make env-dev    # create or complete .env for local dev
-make dev        # docker compose up (postgres, redis, api, mock-erp, web; more as they are built)
+make dev        # docker compose up (postgres, redis, api, worker-bot, mailpit, mock-erp, web; more as they are built)
 make dev-down   # docker compose down
 make test       # backend + web tests
 make lint       # ruff, mypy, import-linter, eslint, tsc
@@ -66,7 +66,7 @@ After pulling a change to backend dependencies, restart the stack (`make dev-dow
 
 For staging and production, set every value yourself. The app refuses to start while a required value is missing or still a placeholder, and there `SENTRY_DSN_API` is required too.
 
-`make dev` runs `infra/docker-compose.yml`: Postgres 16, Redis 7, the api on `http://localhost:8000` (`/api/v1/health`, `/api/v1/ready`, `/docs`), a mock-erp stub on port 8100 and the web app on `http://localhost:5173` (Vite proxies `/api` to the api). All ports bind to localhost only. worker-erp, worker-bot and scheduler are defined under the `later` profile until their tasks build them; start them early with `docker compose -f infra/docker-compose.yml --env-file .env --profile later up`.
+`make dev` runs `infra/docker-compose.yml`: Postgres 16, Redis 7, the api on `http://localhost:8000` (`/api/v1/health`, `/api/v1/ready`, `/docs`), a mock-erp stub on port 8100, worker-bot (email jobs only until P6-01; restart it after changing job code), Mailpit, which catches every email worker-bot sends (read them at `http://localhost:8025`), and the web app on `http://localhost:5173` (Vite proxies `/api` to the api). All ports bind to localhost only. worker-erp and scheduler are defined under the `later` profile until their tasks build them; start them early with `docker compose -f infra/docker-compose.yml --env-file .env --profile later up`.
 
 ## CI
 

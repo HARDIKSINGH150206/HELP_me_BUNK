@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import RequestIdMiddleware, configure_logging
 from app.core.origin import OriginCheckMiddleware
+from app.core.queue import close_queue
 from app.core.redis import close_redis
 from app.db.engine import dispose_engine
 
@@ -22,6 +23,7 @@ ORIGIN_EXEMPT = (f"{API_PREFIX}/telegram/webhook",)
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
     await dispose_engine()
+    await close_queue()
     await close_redis()
 
 

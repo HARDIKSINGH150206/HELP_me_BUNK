@@ -65,8 +65,8 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: an expired session returns 401; the session ID before and after login differs.
 - **AUTH-09** (must) Logout (`POST`) deletes the session server-side.
   Verify: the old cookie returns 401 after logout.
-- **AUTH-10** (must) Password reset: request by email always returns 202. If the email exists, a single-use token (valid 30 minutes) is emailed. Confirming sets a new password and deletes all of that user's sessions.
-  Verify: an unknown email returns 202 and sends nothing; a used or expired token returns 400 `RESET_TOKEN_INVALID`; old sessions return 401 after reset.
+- **AUTH-10** (must) Password reset: request by email always returns 202. If the email exists, a single-use token (valid 30 minutes) is emailed; a new request makes the previous link stop working. At most 3 reset emails per account per hour; further requests still return 202 but send nothing (A-40). Confirming sets a new password (AUTH-03 rules) and deletes all of that user's sessions; a rejected password leaves the link usable.
+  Verify: an unknown email returns 202 and sends nothing; a used or expired token returns 400 `RESET_TOKEN_INVALID`; old sessions return 401 after reset; a 4th request within an hour sends nothing.
 - **AUTH-11** (must) State-changing requests must carry an `Origin` header matching `APP_ORIGIN`.
   Verify: a POST with a foreign Origin returns 403 `FORBIDDEN`.
 

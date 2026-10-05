@@ -73,6 +73,13 @@ services:
       timeout: 3s
       retries: 10
 
+  # Dev email catcher (DECISIONS A-40): worker-bot sends to smtp://mailpit:1025;
+  # read the mail at http://localhost:8025. SMTP is reachable only inside compose.
+  mailpit:
+    image: axllent/mailpit:v1.31
+    ports:
+      - "127.0.0.1:8025:8025"
+
   # Installs the locked runtime dependencies into backend-venv once, so the
   # services below never sync the shared venv at the same time.
   backend-deps:
@@ -146,14 +153,20 @@ services:
       ERP_MAX_CONCURRENCY: ${ERP_MAX_CONCURRENCY:-5}
     command: ["uv", "run", "--no-sync", "arq", "app.worker_erp.WorkerSettings"]
 
+  # Email jobs only until P6-01 adds the bot (DECISIONS A-40). Restart it after
+  # changing job code: arq doesn't reload.
   worker-bot:
     <<: *backend
-    profiles: [later]  # P6-01 removes this line
+    depends_on:
+      <<: *backend-deps
+      mailpit:
+        condition: service_started
     environment:
       <<: *common-env
+      APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      SMTP_URL: ${SMTP_URL:-}
-      MAIL_FROM: ${MAIL_FROM:-}
+      SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env (make env-dev)}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env (make env-dev)}
       ADMIN_TELEGRAM_CHAT_ID: ${ADMIN_TELEGRAM_CHAT_ID:-}
     command: ["uv", "run", "--no-sync", "arq", "app.worker_bot.WorkerSettings"]
 

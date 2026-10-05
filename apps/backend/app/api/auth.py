@@ -1,8 +1,9 @@
-"""Register, log in, log out (SRS AUTH-01…AUTH-09, AUTH-07 limits as in A-19)."""
+"""Register, log in, log out, password reset (SRS AUTH-01…AUTH-10, AUTH-07 limits as in A-19)."""
 
 import re
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Request, Response, status
 from pydantic import (
     AfterValidator,
@@ -14,7 +15,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from app.api.deps import CurrentSession, Db, RedisDep, SettingsDep, client_ip
+from app.api.deps import CurrentSession, Db, QueueDep, RedisDep, SettingsDep, client_ip
 from app.core import ratelimit
 from app.core.config import ApiSettings
 from app.core.security import PASSWORD_MAX, PASSWORD_MIN, is_breached, keyed_hash
@@ -27,8 +28,11 @@ from app.core.sessions import (
     sid_from_cookie,
 )
 from app.db.models import User
+from app.services import password_reset
 from app.services.activity import record_web_activity
 from app.services.users import log_in, register_user
+
+log = structlog.get_logger()
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -56,6 +60,18 @@ Email = Annotated[str, Field(max_length=254), AfterValidator(_email)]
 Password = Annotated[str, Field(min_length=PASSWORD_MIN, max_length=PASSWORD_MAX)]
 
 
+def _not_breached(value: str) -> str:  # AUTH-03
+    if is_breached(value):
+        raise PydanticCustomError("breached", "This password is too common.")
+    return value
+
+
+def _confirm_matches(value: str, info: ValidationInfo) -> str:
+    if "password" in info.data and value != info.data["password"]:
+        raise PydanticCustomError("mismatch", "Passwords don't match.")
+    return value
+
+
 class RegisterIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -70,16 +86,9 @@ class RegisterIn(BaseModel):
     def _password_rules(cls, value: str, info: ValidationInfo) -> str:  # AUTH-03
         if value.lower() == info.data.get("username"):
             raise PydanticCustomError("same_as_username", "Password can't be your username.")
-        if is_breached(value):
-            raise PydanticCustomError("breached", "This password is too common.")
-        return value
+        return _not_breached(value)
 
-    @field_validator("password_confirm")
-    @classmethod
-    def _confirm_matches(cls, value: str, info: ValidationInfo) -> str:
-        if "password" in info.data and value != info.data["password"]:
-            raise PydanticCustomError("mismatch", "Passwords don't match.")
-        return value
+    _password_confirm = field_validator("password_confirm")(_confirm_matches)
 
 
 class LoginIn(BaseModel):
@@ -87,6 +96,23 @@ class LoginIn(BaseModel):
 
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=PASSWORD_MAX)
+
+
+class ResetRequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+
+
+class ResetConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=128)
+    # Not-the-username (AUTH-03) is checked once the token names the user.
+    password: Annotated[Password, AfterValidator(_not_breached)]
+    password_confirm: str = Field(max_length=PASSWORD_MAX)
+
+    _password_confirm = field_validator("password_confirm")(_confirm_matches)
 
 
 class UserOut(BaseModel):
@@ -150,4 +176,32 @@ async def login(
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(session: CurrentSession, response: Response, redis: RedisDep) -> None:
     await delete_session(redis, session.sid)
+    response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
+
+
+@router.post(
+    "/password-reset/request", status_code=status.HTTP_202_ACCEPTED, response_class=Response
+)
+async def request_password_reset(
+    body: ResetRequestIn,
+    request: Request,
+    db: Db,
+    redis: RedisDep,
+    queue: QueueDep,
+    settings: SettingsDep,
+) -> None:
+    """Always 202, whether or not the email has an account (AUTH-05, AUTH-10)."""
+    ip_key = keyed_hash(client_ip(request), settings.AUDIT_IP_SALT)
+    await ratelimit.hit(redis, ratelimit.RESET_REQUEST, ip_key)
+    user_id = await password_reset.find_user_id(db, body.email)
+    if user_id is not None:
+        await queue.enqueue_job("send_password_reset", str(user_id))
+    log.info("reset_requested")
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def confirm_password_reset(
+    body: ResetConfirmIn, response: Response, db: Db, redis: RedisDep
+) -> None:
+    await password_reset.reset_password(db, redis, body.token, body.password)
     response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
