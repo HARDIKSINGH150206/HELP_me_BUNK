@@ -13,8 +13,10 @@ updates:
       backend-minor-patch: { update-types: [minor, patch] }
       backend-major: { update-types: [major] }
     ignore:
-      # ARCHITECTURE §3 fixes SQLAlchemy at 2.0.x.
-      - dependency-name: sqlalchemy
+      # SQLAlchemy stays on 2.0.x (ARCHITECTURE §3, DECISIONS A-03). Dependabot names
+      # it "sqlalchemy[asyncio]", so match with a wildcard; ignoring minor updates
+      # also blocks widening the requirement past <2.1 (as in closed PR #20).
+      - dependency-name: "sqlalchemy*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: npm # pnpm (apps/web/pnpm-lock.yaml)
