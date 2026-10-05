@@ -14,6 +14,7 @@ from app.core import ratelimit
 from app.core.errors import AppError
 from app.core.security import hash_password, keyed_hash, needs_rehash, verify_password
 from app.db.models import User
+from app.services import audit
 
 log = structlog.get_logger()
 
@@ -52,7 +53,8 @@ async def log_in(
     A (username, IP) pair locks after 5 failures; a username is also capped at
     50 failures an hour across all IPs. Unknown usernames and wrong passwords
     fail the same way and count the same, so neither reveals whether an
-    account exists (AUTH-05).
+    account exists (AUTH-05). Checked attempts are audited (ACC-04); attempts
+    refused by a lock are not (A-42).
     """
     username = username.lower()
     user_key = keyed_hash(username, key_salt)
@@ -72,11 +74,14 @@ async def log_in(
             log.warning("login_pair_locked")
         else:
             log.info("login_failed")
+        audit.add(db, audit.Action.LOGIN_FAIL, user.id if user else None, ip_key)
+        await db.commit()
         raise _invalid_credentials()
 
     await ratelimit.clear_failures(redis, user_key, ip_key)
     if needs_rehash(user.password_hash):
         new_hash = await hash_password(password)
         await db.execute(update(User).where(User.id == user.id).values(password_hash=new_hash))
-        await db.commit()
+    audit.add(db, audit.Action.LOGIN_SUCCESS, user.id, ip_key)
+    await db.commit()
     return user

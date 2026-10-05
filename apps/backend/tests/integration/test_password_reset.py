@@ -17,7 +17,17 @@ from app.core.queue import get_queue
 from app.jobs.email import send_password_reset
 from app.services.password_reset import SUBJECT
 from tests.integration.conftest import FakeClock
-from tests.integration.test_auth import ORIGIN, PASSWORD, _app, _login, _register, _whoami
+from tests.integration.test_auth import (
+    ORIGIN,
+    PASSWORD,
+    _app,
+    _login,
+    _register,
+    _user,
+    _whoami,
+    audit_rows,
+    ip_hash,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -148,6 +158,10 @@ async def test_reset_flow(  # AUTH-10
     assert (await _whoami(client, old_cookie)).status_code == 401  # sessions ended
     assert (await _login(client, password=PASSWORD)).status_code == 401
     assert (await _login(client, password=NEW_PASSWORD)).status_code == 200
+
+    user_id = (await _user(engine, "student_1")).id
+    h = ip_hash("127.0.0.1")  # httpx.ASGITransport's default client address
+    assert ("password_reset", user_id, h) in await audit_rows(engine)  # ACC-04
 
 
 async def test_token_is_single_use(  # AUTH-10

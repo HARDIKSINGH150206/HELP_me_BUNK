@@ -180,6 +180,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
 | `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers. |
 | `services/sync.py` | The integrity pipeline (section 8.2). |
+| `services/audit.py` | `Action` (every ACC-04 action) and `add()`, which stages an `audit_events` row in the caller's transaction (A-42). |
 | `bot/` | `TelegramClient` (thin HTTPX wrapper: `sendMessage`, `editMessageText`, `answerCallbackQuery`, `setWebhook`), Pydantic `Update` models for messages and callback queries, `parser.py` (SRS BOT-11), `handlers.py`, `templates.py`. |
 
 ## 6. Data model (Postgres)
@@ -290,7 +291,7 @@ sync_jobs
 audit_events
   id uuid PK
   user_id uuid FK users ON DELETE SET NULL
-  action text NOT NULL
+  action text NOT NULL                    -- services/audit.py Action: login_success, login_fail, logout, password_reset, erp_link, … (A-42)
   ip_hash text                            -- HMAC-SHA256(ip, AUDIT_IP_SALT)
   at timestamptz NOT NULL DEFAULT now()
   INDEX (user_id, at)

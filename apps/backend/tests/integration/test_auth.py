@@ -14,8 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.api.deps import CurrentSession
 from app.core.redis import get_redis
+from app.core.security import keyed_hash
 from app.core.sessions import COOKIE_NAME, create_session, delete_all_sessions, load_session
-from app.db.models import User, UserActivityDay
+from app.db.models import AuditEvent, User, UserActivityDay
 from app.db.session import get_db
 from app.main import create_app
 from tests.conftest import FAKE_ENV
@@ -26,6 +27,7 @@ pytestmark = pytest.mark.integration
 ORIGIN = FAKE_ENV["APP_ORIGIN"]
 PASSWORD = "a-long-test-passphrase"
 DAY_S = 24 * 3600
+CLIENT_IP = "192.0.2.1"
 
 
 def _app(engine: AsyncEngine, redis: Redis) -> FastAPI:
@@ -64,7 +66,7 @@ async def app(engine: AsyncEngine, redis: Redis, fake_clock: FakeClock) -> FastA
 
 @pytest.fixture
 async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    async with _client_at(app, "192.0.2.1") as c:
+    async with _client_at(app, CLIENT_IP) as c:
         yield c
 
 
@@ -93,6 +95,21 @@ async def _whoami(client: httpx.AsyncClient, cookie: str | None = None) -> httpx
         return await client.get("/api/v1/test/whoami")
     client.cookies.clear()
     return await client.get("/api/v1/test/whoami", headers={"Cookie": f"{COOKIE_NAME}={cookie}"})
+
+
+async def audit_rows(engine: AsyncEngine) -> list[tuple[str, uuid.UUID | None, str | None]]:
+    """(action, user_id, ip_hash) of every audit event, oldest first."""
+    async with AsyncSession(engine) as s:
+        rows = await s.execute(
+            select(AuditEvent.action, AuditEvent.user_id, AuditEvent.ip_hash).order_by(
+                AuditEvent.at, AuditEvent.id
+            )
+        )
+    return [tuple(r) for r in rows]
+
+
+def ip_hash(ip: str) -> str:
+    return keyed_hash(ip, FAKE_ENV["AUDIT_IP_SALT"])
 
 
 async def _user(engine: AsyncEngine, username: str) -> User:
@@ -390,3 +407,55 @@ async def test_activity_upsert_keeps_bot_flag(  # OPS-04
     rows = await _activity_rows(engine)
     assert count == 1
     assert (rows[0].via_web, rows[0].via_bot) == (True, True)
+
+
+async def test_login_and_logout_are_audited(  # ACC-04
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    await _register(client)
+    user_id = (await _user(engine, "student_1")).id
+    await _login(client, password="wrong-" + PASSWORD)
+    await _login(client, "nobody_here")
+    await _login(client)
+    assert (await client.post("/api/v1/auth/logout")).status_code == 204
+
+    h = ip_hash(CLIENT_IP)
+    assert await audit_rows(engine) == [
+        ("login_fail", user_id, h),
+        ("login_fail", None, h),  # unknown username: no user, same event (AUTH-05)
+        ("login_success", user_id, h),
+        ("logout", user_id, h),
+    ]
+
+
+async def test_audit_stores_only_a_salted_ip_hash(  # ACC-04
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    await _login(client, "nobody_here")
+    ((_, _, stored),) = await audit_rows(engine)
+    assert stored == ip_hash(CLIENT_IP)
+    assert stored != keyed_hash(CLIENT_IP, "another-salt")
+    async with engine.connect() as conn:
+        dump = (
+            await conn.execute(text("SELECT row_to_json(a)::text FROM audit_events a"))
+        ).scalar()
+    assert dump is not None and CLIENT_IP not in dump
+
+
+async def test_locked_attempts_are_not_audited(  # ACC-04, A-42
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    for _ in range(5):
+        await _login(client, "nobody_here")
+    assert (await _login(client, "nobody_here")).status_code == 429
+    assert [a for a, _, _ in await audit_rows(engine)] == ["login_fail"] * 5
+
+
+async def test_deleting_a_user_keeps_their_audit_events(  # ACC-04, OPS-03
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    await _register(client)
+    await _login(client)
+    async with engine.begin() as conn:
+        await conn.execute(text("DELETE FROM users"))
+    assert await audit_rows(engine) == [("login_success", None, ip_hash(CLIENT_IP))]

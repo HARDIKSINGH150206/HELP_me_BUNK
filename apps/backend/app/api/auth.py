@@ -28,7 +28,7 @@ from app.core.sessions import (
     sid_from_cookie,
 )
 from app.db.models import User
-from app.services import password_reset
+from app.services import audit, password_reset
 from app.services.activity import record_web_activity
 from app.services.users import log_in, register_user
 
@@ -174,8 +174,22 @@ async def login(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(session: CurrentSession, response: Response, redis: RedisDep) -> None:
+async def logout(
+    session: CurrentSession,
+    request: Request,
+    response: Response,
+    db: Db,
+    redis: RedisDep,
+    settings: SettingsDep,
+) -> None:
     await delete_session(redis, session.sid)
+    audit.add(
+        db,
+        audit.Action.LOGOUT,
+        session.user_id,
+        keyed_hash(client_ip(request), settings.AUDIT_IP_SALT),
+    )
+    await db.commit()
     response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
 
 
@@ -201,7 +215,13 @@ async def request_password_reset(
 
 @router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
 async def confirm_password_reset(
-    body: ResetConfirmIn, response: Response, db: Db, redis: RedisDep
+    body: ResetConfirmIn,
+    request: Request,
+    response: Response,
+    db: Db,
+    redis: RedisDep,
+    settings: SettingsDep,
 ) -> None:
-    await password_reset.reset_password(db, redis, body.token, body.password)
+    ip_hash = keyed_hash(client_ip(request), settings.AUDIT_IP_SALT)
+    await password_reset.reset_password(db, redis, body.token, body.password, ip_hash)
     response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="lax")
