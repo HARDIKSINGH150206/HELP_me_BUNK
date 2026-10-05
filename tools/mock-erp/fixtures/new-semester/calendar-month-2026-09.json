@@ -1,0 +1,147 @@
+{
+  "data": [
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-01", "start_time": "09:00", "end_time": "10:00", "time_table_id": 21, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-01", "start_time": "10:00", "end_time": "11:00", "time_table_id": 22, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-01", "start_time": "11:15", "end_time": "12:15", "time_table_id": 23, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-01", "start_time": "14:00", "end_time": "15:00", "time_table_id": 24, "active": true}
+    ],
+    [
+      {"course_code": "BCSL504", "date_of_class": "2026-09-02", "start_time": "09:00", "end_time": "12:15", "time_table_id": 31, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-02", "start_time": "14:00", "end_time": "15:00", "time_table_id": 32, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-02", "start_time": "15:00", "end_time": "16:00", "time_table_id": 33, "active": true}
+    ],
+    [
+      {"course_code": "BCS503", "date_of_class": "2026-09-03", "start_time": "09:00", "end_time": "10:00", "time_table_id": 41, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-03", "start_time": "10:00", "end_time": "11:00", "time_table_id": 42, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-03", "start_time": "11:15", "end_time": "12:15", "time_table_id": 43, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-03", "start_time": "14:00", "end_time": "15:00", "time_table_id": 44, "active": true}
+    ],
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-04", "start_time": "09:00", "end_time": "10:00", "time_table_id": 51, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-04", "start_time": "10:00", "end_time": "11:00", "time_table_id": 52, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-04", "start_time": "11:15", "end_time": "12:15", "time_table_id": 53, "active": true}
+    ],
+    [
+      {"course_code": "BCS515C", "date_of_class": "2026-09-05", "start_time": "09:00", "end_time": "10:00", "time_table_id": 61, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-05", "start_time": "10:00", "end_time": "11:00", "time_table_id": 62, "active": true},
+      {"course_code": "BNSK559", "date_of_class": "2026-09-05", "start_time": "11:15", "end_time": "12:15", "time_table_id": 63, "active": true}
+    ],
+    [],
+    [
+      {"course_code": "BCS501", "date_of_class": "2026-09-07", "start_time": "09:00", "end_time": "10:00", "time_table_id": 11, "active": true},
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-07", "start_time": "10:00", "end_time": "11:00", "time_table_id": 12, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-07", "start_time": "11:15", "end_time": "12:15", "time_table_id": 13, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-07", "start_time": "14:00", "end_time": "15:00", "time_table_id": 14, "active": true}
+    ],
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-08", "start_time": "09:00", "end_time": "10:00", "time_table_id": 21, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-08", "start_time": "10:00", "end_time": "11:00", "time_table_id": 22, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-08", "start_time": "11:15", "end_time": "12:15", "time_table_id": 23, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-08", "start_time": "14:00", "end_time": "15:00", "time_table_id": 24, "active": true}
+    ],
+    [
+      {"course_code": "BCSL504", "date_of_class": "2026-09-09", "start_time": "09:00", "end_time": "12:15", "time_table_id": 31, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-09", "start_time": "14:00", "end_time": "15:00", "time_table_id": 32, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-09", "start_time": "15:00", "end_time": "16:00", "time_table_id": 33, "active": true}
+    ],
+    [
+      {"course_code": "BCS503", "date_of_class": "2026-09-10", "start_time": "09:00", "end_time": "10:00", "time_table_id": 41, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-10", "start_time": "10:00", "end_time": "11:00", "time_table_id": 42, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-10", "start_time": "11:15", "end_time": "12:15", "time_table_id": 43, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-10", "start_time": "14:00", "end_time": "15:00", "time_table_id": 44, "active": true}
+    ],
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-11", "start_time": "09:00", "end_time": "10:00", "time_table_id": 51, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-11", "start_time": "10:00", "end_time": "11:00", "time_table_id": 52, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-11", "start_time": "11:15", "end_time": "12:15", "time_table_id": 53, "active": true}
+    ],
+    [
+      {"course_code": "BCS515C", "date_of_class": "2026-09-12", "start_time": "09:00", "end_time": "10:00", "time_table_id": 61, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-12", "start_time": "10:00", "end_time": "11:00", "time_table_id": 62, "active": true},
+      {"course_code": "BNSK559", "date_of_class": "2026-09-12", "start_time": "11:15", "end_time": "12:15", "time_table_id": 63, "active": true}
+    ],
+    [],
+    [
+      {"course_code": "BCS501", "date_of_class": "2026-09-14", "start_time": "09:00", "end_time": "10:00", "time_table_id": 11, "active": true},
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-14", "start_time": "10:00", "end_time": "11:00", "time_table_id": 12, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-14", "start_time": "11:15", "end_time": "12:15", "time_table_id": 13, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-14", "start_time": "14:00", "end_time": "15:00", "time_table_id": 14, "active": true}
+    ],
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-15", "start_time": "09:00", "end_time": "10:00", "time_table_id": 21, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-15", "start_time": "10:00", "end_time": "11:00", "time_table_id": 22, "active": false},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-15", "start_time": "11:15", "end_time": "12:15", "time_table_id": 23, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-15", "start_time": "14:00", "end_time": "15:00", "time_table_id": 24, "active": true}
+    ],
+    [
+      {"course_code": "BCSL504", "date_of_class": "2026-09-16", "start_time": "09:00", "end_time": "12:15", "time_table_id": 31, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-16", "start_time": "14:00", "end_time": "15:00", "time_table_id": 32, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-16", "start_time": "15:00", "end_time": "16:00", "time_table_id": 33, "active": true}
+    ],
+    [
+      {"course_code": "BCS503", "date_of_class": "2026-09-17", "start_time": "09:00", "end_time": "10:00", "time_table_id": 41, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-17", "start_time": "10:00", "end_time": "11:00", "time_table_id": 42, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-17", "start_time": "11:15", "end_time": "12:15", "time_table_id": 43, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-17", "start_time": "14:00", "end_time": "15:00", "time_table_id": 44, "active": true}
+    ],
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-18", "start_time": "09:00", "end_time": "10:00", "time_table_id": 51, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-18", "start_time": "10:00", "end_time": "11:00", "time_table_id": 52, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-18", "start_time": "11:15", "end_time": "12:15", "time_table_id": 53, "active": true}
+    ],
+    [
+      {"course_code": "BCS515C", "date_of_class": "2026-09-19", "start_time": "09:00", "end_time": "10:00", "time_table_id": 61, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-19", "start_time": "10:00", "end_time": "11:00", "time_table_id": 62, "active": true},
+      {"course_code": "BNSK559", "date_of_class": "2026-09-19", "start_time": "11:15", "end_time": "12:15", "time_table_id": 63, "active": true}
+    ],
+    [],
+    [
+      {"course_code": "BCS501", "date_of_class": "2026-09-21", "start_time": "09:00", "end_time": "10:00", "time_table_id": 11, "active": true},
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-21", "start_time": "10:00", "end_time": "11:00", "time_table_id": 12, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-21", "start_time": "11:15", "end_time": "12:15", "time_table_id": 13, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-21", "start_time": "14:00", "end_time": "15:00", "time_table_id": 14, "active": true}
+    ],
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-22", "start_time": "09:00", "end_time": "10:00", "time_table_id": 21, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-22", "start_time": "10:00", "end_time": "11:00", "time_table_id": 22, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-22", "start_time": "11:15", "end_time": "12:15", "time_table_id": 23, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-22", "start_time": "14:00", "end_time": "15:00", "time_table_id": 24, "active": true}
+    ],
+    [
+      {"course_code": "BCSL504", "date_of_class": "2026-09-23", "start_time": "09:00", "end_time": "12:15", "time_table_id": 31, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-23", "start_time": "14:00", "end_time": "15:00", "time_table_id": 32, "active": true},
+      {"course_code": "BCS503", "date_of_class": "2026-09-23", "start_time": "15:00", "end_time": "16:00", "time_table_id": 33, "active": true}
+    ],
+    [
+      {"course_code": "BCS503", "date_of_class": "2026-09-24", "start_time": "09:00", "end_time": "10:00", "time_table_id": 41, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-24", "start_time": "10:00", "end_time": "11:00", "time_table_id": 42, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-24", "start_time": "11:15", "end_time": "12:15", "time_table_id": 43, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-24", "start_time": "14:00", "end_time": "15:00", "time_table_id": 44, "active": true}
+    ],
+    [
+      {"course_code": "BCS502 ", "date_of_class": "2026-09-25", "start_time": "09:00", "end_time": "10:00", "time_table_id": 51, "active": true},
+      {"course_code": "BCS515C", "date_of_class": "2026-09-25", "start_time": "10:00", "end_time": "11:00", "time_table_id": 52, "active": true},
+      {"course_code": "BCS501", "date_of_class": "2026-09-25", "start_time": "11:15", "end_time": "12:15", "time_table_id": 53, "active": true}
+    ],
+    [
+      {"course_code": "BCS515C", "date_of_class": "2026-09-26", "start_time": "09:00", "end_time": "10:00", "time_table_id": 61, "active": true},
+      {"course_code": "BRMK557", "date_of_class": "2026-09-26", "start_time": "10:00", "end_time": "11:00", "time_table_id": 62, "active": true},
+      {"course_code": "BNSK559", "date_of_class": "2026-09-26", "start_time": "11:15", "end_time": "12:15", "time_table_id": 63, "active": true}
+    ],
+    [],
+    [
+      {"course_code": "BCS601", "date_of_class": "2026-09-28", "start_time": "09:00", "end_time": "10:00", "time_table_id": 71, "active": true},
+      {"course_code": "BCS602 ", "date_of_class": "2026-09-28", "start_time": "10:00", "end_time": "11:00", "time_table_id": 72, "active": true}
+    ],
+    [
+      {"course_code": "BCS603", "date_of_class": "2026-09-29", "start_time": "09:00", "end_time": "10:00", "time_table_id": 73, "active": true},
+      {"course_code": "BCS601", "date_of_class": "2026-09-29", "start_time": "10:00", "end_time": "11:00", "time_table_id": 74, "active": true}
+    ],
+    [
+      {"course_code": "BCSL606", "date_of_class": "2026-09-30", "start_time": "09:00", "end_time": "12:15", "time_table_id": 75, "active": true}
+    ]
+  ],
+  "status": 200,
+  "success": true
+}

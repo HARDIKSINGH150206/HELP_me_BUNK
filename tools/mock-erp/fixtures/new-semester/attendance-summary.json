@@ -1,0 +1,12 @@
+{
+  "data": {
+    "details": [
+      {"course_code": "BCS601", "course_name": "Cloud Computing", "present": 2, "total": 2},
+      {"course_code": "BCS602 ", "course_name": "Machine Learning", "present": 1, "total": 2},
+      {"course_code": "BCS603", "course_name": "Compiler Design", "present": 2, "total": 2},
+      {"course_code": "BCSL606", "course_name": "Machine Learning Lab", "present": 1, "total": 1}
+    ]
+  },
+  "status": 200,
+  "success": true
+}
