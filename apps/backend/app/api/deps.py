@@ -6,12 +6,14 @@ comes only from here, never from the request (AUTHZ-02).
 
 from typing import Annotated
 
+from arq.connections import ArqRedis
 from fastapi import Depends, Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import ApiSettings, get_settings
 from app.core.errors import AppError
+from app.core.queue import get_queue
 from app.core.redis import get_redis
 from app.core.sessions import COOKIE_NAME, Session, load_session, sid_from_cookie
 from app.db.session import get_db
@@ -19,6 +21,7 @@ from app.services.activity import record_web_activity
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
+QueueDep = Annotated[ArqRedis, Depends(get_queue)]
 SettingsDep = Annotated[ApiSettings, Depends(get_settings)]
 
 

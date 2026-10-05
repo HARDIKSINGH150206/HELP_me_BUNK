@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from redis.asyncio import Redis
 
 from app.core import clock
-from app.core.redis import as_str
+from app.core.redis import as_str, reply
 from app.core.security import sign, unsign
 
 COOKIE_NAME = "hmb_session"
@@ -60,7 +60,7 @@ async def create_session(redis: Redis, user_id: uuid.UUID) -> str:
 
 async def load_session(redis: Redis, sid: str) -> Session | None:
     """The live session for `sid`, refreshing its idle timer; None if missing or expired."""
-    data = {as_str(k): as_str(v) for k, v in (await redis.hgetall(_key(sid))).items()}
+    data = {as_str(k): as_str(v) for k, v in (await reply(redis.hgetall(_key(sid)))).items()}
     if not data:
         return None
     try:
@@ -78,14 +78,14 @@ async def load_session(redis: Redis, sid: str) -> Session | None:
         return None
 
     async with redis.pipeline(transaction=True) as pipe:
-        pipe.hset(_key(sid), "last_seen", now)
+        pipe.hset(_key(sid), "last_seen", str(now))
         pipe.expire(_key(sid), min(IDLE_S, ABSOLUTE_S - age))
         await pipe.execute()
     return Session(sid=sid, user_id=user_id)
 
 
 async def delete_session(redis: Redis, sid: str) -> None:
-    user_id = await redis.hget(_key(sid), "user_id")
+    user_id = await reply(redis.hget(_key(sid), "user_id"))
     async with redis.pipeline(transaction=True) as pipe:
         pipe.delete(_key(sid))
         if user_id:
@@ -95,7 +95,7 @@ async def delete_session(redis: Redis, sid: str) -> None:
 
 async def delete_all_sessions(redis: Redis, user_id: uuid.UUID) -> None:
     """End every session of a user (password reset AUTH-10, account deletion ACC-02)."""
-    sids = await redis.smembers(_user_key(user_id))
+    sids = await reply(redis.smembers(_user_key(user_id)))
     async with redis.pipeline(transaction=True) as pipe:
         for sid in sids:
             pipe.delete(_key(as_str(sid)))

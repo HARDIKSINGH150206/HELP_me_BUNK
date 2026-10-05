@@ -3,7 +3,7 @@
 Each process gets only the settings it needs. The API settings have no ERP
 private key and no ERP base URL: the api process never decrypts ERP passwords
 and never calls the ERP (CLAUDE.md hard rule 4). Worker settings are added with
-the workers.
+the workers; worker-bot has only its email settings until P6-01.
 
 A required value that is missing, empty or a placeholder stops the process at
 startup (SRS SEC-01). Error messages name the variable, never its value.
@@ -14,6 +14,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.mail import parse_smtp_url
 
 PLACEHOLDERS = frozenset({"change-me", "changeme", "placeholder", "todo", "xxx"})
 
@@ -82,6 +84,20 @@ class ApiSettings(CommonSettings):
     TELEGRAM_BOT_TOKEN: Required
     TELEGRAM_WEBHOOK_SECRET: Required
     ERP_CREDENTIAL_MODE: Literal["token_only", "stored"]
+
+
+class WorkerBotSettings(CommonSettings):
+    """Settings for worker-bot. Email only for now (P3-04); P6-01 adds the Telegram ones."""
+
+    APP_ORIGIN: Required  # reset links point at the web app
+    SMTP_URL: Required
+    MAIL_FROM: Required
+
+    @model_validator(mode="after")
+    def _smtp_url_valid(self) -> Self:
+        if parse_smtp_url(self.SMTP_URL).security == "plain" and self.APP_ENV != "dev":
+            raise ValueError("SMTP_URL must use smtps:// or smtp+starttls:// outside dev")
+        return self
 
 
 @lru_cache(maxsize=1)

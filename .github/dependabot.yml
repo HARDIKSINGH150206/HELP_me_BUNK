@@ -18,6 +18,9 @@ updates:
       # also blocks widening the requirement past <2.1 (as in closed PR #20).
       - dependency-name: "sqlalchemy*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Arq needs redis-py <6 (DECISIONS A-41).
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm # pnpm (apps/web/pnpm-lock.yaml)
     directory: /apps/web

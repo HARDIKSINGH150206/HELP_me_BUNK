@@ -80,7 +80,7 @@ flowchart LR
 | Migrations | Alembic | Autogenerate, then hand-review |
 | Database | PostgreSQL | 16 |
 | Cache, queue, locks | Redis | 7, AOF on |
-| Jobs and cron | Arq | — |
+| Jobs and cron | Arq | redis-py held at 5.x, as Arq requires (A-41) |
 | ERP and Telegram HTTP | HTTPX `AsyncClient` | One pooled client per process |
 | Password hashing | Argon2id (`argon2-cffi`) | Library defaults or stronger |
 | ERP password encryption | libsodium sealed boxes (PyNaCl) | — |
@@ -103,7 +103,7 @@ CLAUDE.md rule 8 means: a library or tool not in this table needs the owner's ap
 | Backend dev and test | pytest, pytest-asyncio, ruff, mypy, import-linter |
 | Web runtime | react, react-dom, react-router, @tanstack/react-query, openapi-fetch, tailwindcss, lucide-react, @fontsource-variable/inter, qrcode.react, @sentry/react |
 | Web dev and test | typescript, vite, @vitejs/plugin-react, @tailwindcss/vite, openapi-typescript, eslint, @eslint/js, typescript-eslint, eslint-plugin-react-hooks, vitest, @testing-library/react (+ its peer @testing-library/dom), jsdom, @types/react, @types/react-dom, @types/node, @playwright/test, @axe-core/playwright |
-| Tooling and infra (not app dependencies) | uv, pnpm, pre-commit, gitleaks, pip-audit, k6, Nginx, certbot, Docker Compose |
+| Tooling and infra (not app dependencies) | uv, pnpm, pre-commit, gitleaks, pip-audit, k6, Nginx, certbot, Docker Compose, Mailpit (dev email catcher only, A-40) |
 | Data | Breached-password list: SecLists `10-million-password-list-top-100000.txt` (MIT), vendored in the backend with its licence file |
 
 fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling row come from the stack table above.
@@ -327,7 +327,9 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 | `login_fail_user:{hmac(username)}` | sorted set of failed-login times from all IPs (sliding 1 h, cap 50, SRS AUTH-06) | 1 h |
 | `tg:link:{code}` | user_id | 600 s |
 | `tg:update:{update_id}` | 1 (dedup) | 24 h |
-| `pwreset:{sha256(token)}` | user_id | 30 min |
+| `pwreset:{sha256(token)}` | `user_id\|expires_at` (expiry checked in code, A-38) | 30 min |
+| `pwreset_user:{user_id}` | key of the user's current reset token (a new request replaces it) | 30 min |
+| `pwreset_sent:{user_id}` | sorted set of reset-email send times (sliding 1 h, max 3, A-40) | 1 h |
 | `activity:{user_id}:{day}:{web\|bot}` | 1 (skip the `user_activity_days` write after the first one each day) | 26 h |
 | `arq:*` | Arq queues `erp`, `default`, `cron` | Arq-managed |
 
@@ -469,10 +471,10 @@ All secrets come from environment variables injected at deploy time (never in th
 | `ERP_SEAL_PRIVATE_KEY` | worker-erp only |
 | `TELEGRAM_BOT_TOKEN` | api (setWebhook at deploy), worker-bot |
 | `TELEGRAM_WEBHOOK_SECRET` | api |
-| `SMTP_URL`, `MAIL_FROM` | worker-bot |
+| `SMTP_URL`, `MAIL_FROM` | worker-bot (`smtp://` plain only in dev; `smtp+starttls://` or `smtps://` elsewhere, A-40) |
 | `SENTRY_DSN_API`, `SENTRY_DSN_WEB` | all / web build |
 
-Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_AUTH_URL` (ERP login host), `ERP_API_URL` (ERP data host; both used by worker-erp only, see ERP-CONTRACT.md §1), `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata), `ADMIN_TELEGRAM_CHAT_ID` (worker-bot; where admin alerts go).
+Non-secret settings: `APP_ENV`, `APP_ORIGIN` (api; worker-bot for reset links), `ERP_AUTH_URL` (ERP login host), `ERP_API_URL` (ERP data host; both used by worker-erp only, see ERP-CONTRACT.md §1), `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata), `ADMIN_TELEGRAM_CHAT_ID` (worker-bot; where admin alerts go).
 
 ## 11. Authentication and sessions
 

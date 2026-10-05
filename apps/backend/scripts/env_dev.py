@@ -30,6 +30,9 @@ FILLERS: dict[str, Callable[[], str]] = {
     "AUDIT_IP_SALT": lambda: secrets.token_urlsafe(32),
     "TELEGRAM_WEBHOOK_SECRET": lambda: secrets.token_urlsafe(32),
     "TELEGRAM_BOT_TOKEN": lambda: FAKE_TELEGRAM_BOT_TOKEN,
+    # The Mailpit container in infra/docker-compose.yml (A-40).
+    "SMTP_URL": lambda: "smtp://mailpit:1025",
+    "MAIL_FROM": lambda: "noreply@helpmebunk.test",
     "POSTGRES_USER": lambda: "helpmebunk",
     "POSTGRES_DB": lambda: "helpmebunk",
     "POSTGRES_PASSWORD": lambda: secrets.token_hex(24),

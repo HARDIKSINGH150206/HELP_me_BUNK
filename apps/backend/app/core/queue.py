@@ -1,0 +1,29 @@
+"""Arq job queue for the api process (ARCHITECTURE §2: queues `erp`, `default`, `cron`).
+
+The api only enqueues. worker-bot consumes `default` (email now, bot work from P6-01).
+"""
+
+from arq import create_pool
+from arq.connections import ArqRedis, RedisSettings
+
+from app.core.config import get_settings
+
+DEFAULT_QUEUE = "arq:default"
+
+_pool: ArqRedis | None = None
+
+
+async def get_queue() -> ArqRedis:
+    global _pool
+    if _pool is None:
+        _pool = await create_pool(
+            RedisSettings.from_dsn(get_settings().REDIS_URL), default_queue_name=DEFAULT_QUEUE
+        )
+    return _pool
+
+
+async def close_queue() -> None:
+    global _pool
+    if _pool is not None:
+        await _pool.aclose()
+        _pool = None
