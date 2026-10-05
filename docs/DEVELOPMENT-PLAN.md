@@ -93,7 +93,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P3-02 | SQLAlchemy models for all 13 tables + first Alembic migration (with downgrade). Done when CI runs `alembic upgrade head` on an empty database (this task adds that CI step) | P2-02, P2-07 | ARCH §6 | 1 | Done |
 | P3-03 | Redis sessions, register/login/logout, Argon2id, breached-password list, lockout, rate limiter, Origin check, web activity days | P3-02 | AUTH-01…09, AUTH-11, AUTHZ-01/02, OPS-04 (web) | 2 | Done |
 | P3-04 | Password reset + email sending job | P3-03, P1-03 | AUTH-10 | 1 | Done |
-| P3-05 | Audit events with hashed IPs | P3-03 | ACC-04 | 0.5 | Todo |
+| P3-05 | Audit events with hashed IPs | P3-03 | ACC-04 | 0.5 | Done |
 
 ### Phase 4 — ERP integration and sync (weeks 3–4)
 

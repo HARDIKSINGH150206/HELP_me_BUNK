@@ -29,6 +29,7 @@ from app.core.redis import as_str
 from app.core.security import hash_password
 from app.core.sessions import delete_all_sessions
 from app.db.models import User
+from app.services import audit
 
 log = structlog.get_logger()
 
@@ -105,7 +106,9 @@ async def send_reset_email(
     return True
 
 
-async def reset_password(db: AsyncSession, redis: Redis, token: str, password: str) -> None:
+async def reset_password(
+    db: AsyncSession, redis: Redis, token: str, password: str, ip_hash: str
+) -> None:
     """Set a new password with a reset token, then end all of the user's sessions.
 
     The token is used up only once the new password is accepted, so a
@@ -135,6 +138,7 @@ async def reset_password(db: AsyncSession, redis: Redis, token: str, password: s
         raise _invalid_token()
     new_hash = await hash_password(password)
     await db.execute(update(User).where(User.id == user_id).values(password_hash=new_hash))
+    audit.add(db, audit.Action.PASSWORD_RESET, user_id, ip_hash)
     await db.commit()
     await delete_all_sessions(redis, user_id)
     await redis.delete(f"pwreset_user:{user_id}")
