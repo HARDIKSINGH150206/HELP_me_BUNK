@@ -45,29 +45,36 @@ async def register_user(db: AsyncSession, username: str, email: str, password: s
 
 
 async def log_in(
-    db: AsyncSession, redis: Redis, username: str, password: str, key_salt: str
+    db: AsyncSession, redis: Redis, username: str, password: str, key_salt: str, ip_key: str
 ) -> User:
-    """Check credentials under the per-account lockout (AUTH-06).
+    """Check credentials under the login lockout (AUTH-06, A-39).
 
-    Unknown usernames and wrong passwords fail the same way and count towards
-    the same lockout, so neither reveals whether an account exists (AUTH-05).
+    A (username, IP) pair locks after 5 failures; a username is also capped at
+    50 failures an hour across all IPs. Unknown usernames and wrong passwords
+    fail the same way and count the same, so neither reveals whether an
+    account exists (AUTH-05).
     """
     username = username.lower()
-    account_key = keyed_hash(username, key_salt)
-    if (left := await ratelimit.lock_remaining(redis, account_key)) is not None:
+    user_key = keyed_hash(username, key_salt)
+    if (
+        left := await ratelimit.lock_remaining(redis, ratelimit.pair_key(user_key, ip_key))
+    ) is not None:
         log.info("login_locked")
+        raise ratelimit.rate_limited(left)
+    if (left := await ratelimit.user_cap_remaining(redis, user_key)) is not None:
+        log.warning("login_user_cap")
         raise ratelimit.rate_limited(left)
 
     user = await db.scalar(select(User).where(User.username == username, User.deleted_at.is_(None)))
     ok = await verify_password(user.password_hash if user else None, password)
     if user is None or not ok:
-        if await ratelimit.record_failure(redis, account_key):
-            log.warning("account_locked")
+        if await ratelimit.record_failure(redis, user_key, ip_key):
+            log.warning("login_pair_locked")
         else:
             log.info("login_failed")
         raise _invalid_credentials()
 
-    await ratelimit.clear_failures(redis, account_key)
+    await ratelimit.clear_failures(redis, user_key, ip_key)
     if needs_rehash(user.password_hash):
         new_hash = await hash_password(password)
         await db.execute(update(User).where(User.id == user.id).values(password_hash=new_hash))

@@ -3,9 +3,12 @@
 Per-IP: fixed-window counters `rl:{scope}:{key}:{window}` (ARCHITECTURE §5),
 sized for many students behind one campus IP.
 
-Lockout: failure times in the sorted set `login_fail:{key}` (a sliding
-15-minute window); the 5th failure sets `login_lock:{key}` to the time the
-lock ends. Both are compared with `clock.now()`; TTLs only clean up (A-38).
+Lockout (A-39): per (username, IP) pair, failure times in the sorted set
+`login_fail:{user}:{ip}` (a sliding 15-minute window); the 5th failure sets
+`login_lock:{user}:{ip}` to the time the lock ends. A classmate guessing from
+another IP can't lock you out. Across all IPs, `login_fail_user:{user}` caps a
+username at 50 failures in a sliding hour. Times are compared with
+`clock.now()`; TTLs only clean up (A-38).
 
 Keys are HMACs of the IP or username, never the raw value.
 """
@@ -23,6 +26,8 @@ from app.core.redis import as_str
 LOCKOUT_FAILURES = 5
 LOCKOUT_WINDOW_S = 15 * 60
 LOCKOUT_S = 15 * 60
+USER_CAP_FAILURES = 50
+USER_CAP_WINDOW_S = 60 * 60
 
 
 @dataclass(frozen=True)
@@ -59,8 +64,12 @@ async def hit(redis: Redis, limit: Limit, key: str) -> None:
         raise rate_limited(math.ceil((window + 1) * limit.window_s - now))
 
 
+def pair_key(user_key: str, ip_key: str) -> str:
+    return f"{user_key}:{ip_key}"
+
+
 async def lock_remaining(redis: Redis, key: str) -> int | None:
-    """Seconds left on this account's login lock, or None if it isn't locked."""
+    """Seconds left on this (username, IP) pair's login lock, or None if it isn't locked."""
     until = await redis.get(f"login_lock:{key}")
     if until is None:
         return None
@@ -68,16 +77,35 @@ async def lock_remaining(redis: Redis, key: str) -> int | None:
     return math.ceil(left) if left > 0 else None
 
 
-async def record_failure(redis: Redis, key: str) -> bool:
-    """Record a failed login. True if this failure locked the account."""
+async def user_cap_remaining(redis: Redis, user_key: str) -> int | None:
+    """Seconds until this username is under its all-IP failure cap, or None if it is."""
     now = clock.now()
-    fails = f"login_fail:{key}"
+    fails = f"login_fail_user:{user_key}"
     async with redis.pipeline(transaction=True) as pipe:
+        pipe.zremrangebyscore(fails, "-inf", now - USER_CAP_WINDOW_S)
+        pipe.zrange(fails, 0, -1, withscores=True)
+        _, entries = await pipe.execute()
+    if len(entries) < USER_CAP_FAILURES:
+        return None
+    # The cap frees up when enough of the oldest failures leave the window.
+    frees_at = float(entries[len(entries) - USER_CAP_FAILURES][1]) + USER_CAP_WINDOW_S
+    return max(1, math.ceil(frees_at - now))
+
+
+async def record_failure(redis: Redis, user_key: str, ip_key: str) -> bool:
+    """Record a failed login. True if this failure locked the (username, IP) pair."""
+    now = clock.now()
+    key = pair_key(user_key, ip_key)
+    fails = f"login_fail:{key}"
+    user_fails = f"login_fail_user:{user_key}"
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.zadd(user_fails, {uuid.uuid4().hex: now})
+        pipe.expire(user_fails, USER_CAP_WINDOW_S)
         pipe.zadd(fails, {uuid.uuid4().hex: now})
         pipe.zremrangebyscore(fails, "-inf", now - LOCKOUT_WINDOW_S)
         pipe.zcard(fails)
         pipe.expire(fails, LOCKOUT_WINDOW_S)
-        _, _, count, _ = await pipe.execute()
+        *_, count, _ = await pipe.execute()
     if int(count) < LOCKOUT_FAILURES:
         return False
     async with redis.pipeline(transaction=True) as pipe:
@@ -87,5 +115,6 @@ async def record_failure(redis: Redis, key: str) -> bool:
     return True
 
 
-async def clear_failures(redis: Redis, key: str) -> None:
-    await redis.delete(f"login_fail:{key}")
+async def clear_failures(redis: Redis, user_key: str, ip_key: str) -> None:
+    """Forget this pair's failures. The all-IP count is kept: it only ages out."""
+    await redis.delete(f"login_fail:{pair_key(user_key, ip_key)}")

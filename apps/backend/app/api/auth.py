@@ -141,7 +141,7 @@ async def login(
 ) -> UserOut:
     ip_key = keyed_hash(client_ip(request), settings.AUDIT_IP_SALT)
     await ratelimit.hit(redis, ratelimit.LOGIN, ip_key)
-    user = await log_in(db, redis, body.username, body.password, settings.AUDIT_IP_SALT)
+    user = await log_in(db, redis, body.username, body.password, settings.AUDIT_IP_SALT, ip_key)
     await _start_session(request, response, redis, settings, user)
     await record_web_activity(db, redis, user.id, settings.TZ_DISPLAY)
     return UserOut(username=user.username, email=user.email)
