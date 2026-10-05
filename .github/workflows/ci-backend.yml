@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UV_VERSION: "0.10.7"
+  UV_VERSION: "0.12.23" # keep in step with apps/backend/Dockerfile
 
 jobs:
   lint-test:
