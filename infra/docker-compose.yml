@@ -111,8 +111,9 @@ services:
       retries: 10
       start_period: 10s
 
-  # Stub until P4-01 builds the real mock (fixtures, fault injection).
-  # Runs on the backend venv; it only needs fastapi and uvicorn.
+  # Mock ERP (P4-01): serves tools/mock-erp/fixtures with fault injection via
+  # /__admin (see tools/mock-erp/main.py). Runs on the backend venv; it only needs
+  # fastapi and uvicorn. No access log: it would print query strings.
   mock-erp:
     <<: *backend
     depends_on:
@@ -125,7 +126,7 @@ services:
     environment:
       <<: *uv-env
     command: ["uv", "run", "--no-sync", "uvicorn", "main:app", "--app-dir", "/mock",
-              "--host", "0.0.0.0", "--port", "8100"]
+              "--host", "0.0.0.0", "--port", "8100", "--no-access-log"]
     ports:
       - "127.0.0.1:8100:8100"
     healthcheck:

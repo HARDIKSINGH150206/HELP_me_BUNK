@@ -579,7 +579,7 @@ At 1,000 users the API is not the bottleneck: dashboard and bot reads are a few 
 
 ## 17. Test architecture
 
-- `tools/mock-erp/` is a small FastAPI app that serves the sanitized fixtures and can be switched (via an admin endpoint) to: slow responses, 5xx, 429, 401, a changed response shape, or a token that expires immediately.
+- `tools/mock-erp/` is a small FastAPI app that serves the sanitized fixtures and can be switched (via an admin endpoint) to: slow responses, 5xx, 429, 401, a changed response shape, or a token that expires immediately. Its admin API is described in [ERP-CONTRACT.md](ERP-CONTRACT.md) §5 (A-44).
 - Unit tests: calculator (including the brute-force property test), parsers, bot parser, validators, rate limiter, circuit breaker.
 - Contract tests: parsers against every fixture in `tools/mock-erp/fixtures/`.
 - Integration tests: docker compose with Postgres, Redis, api, workers and mock ERP.

@@ -24,8 +24,9 @@ dev-down: ## docker compose down (volumes kept; add -v by hand to drop them)
 
 test: test-backend test-web ## Backend + web tests
 
-test-backend: ## Backend tests (pytest)
+test-backend: ## Backend tests (pytest), plus the mock ERP's own tests
 	cd apps/backend && uv run pytest
+	cd apps/backend && uv run pytest -c pyproject.toml --rootdir ../../tools/mock-erp ../../tools/mock-erp/tests
 
 test-integration: ## Integration tests: helpmebunk_test in the dev Postgres, Redis db 15 (needs make dev)
 	$(COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '"'"'helpmebunk_test'"'"'" | grep -q 1 || createdb -U "$$POSTGRES_USER" helpmebunk_test'
@@ -39,9 +40,12 @@ test-web: ## Web tests (Vitest)
 
 lint: lint-backend lint-web ## ruff, mypy, import-linter, eslint, tsc
 
-lint-backend: ## ruff check + format check, mypy --strict, import-linter
+lint-backend: ## ruff check + format check, mypy --strict, import-linter; mock ERP and fixture drift
 	cd apps/backend && uv run ruff check . && uv run ruff format --check . \
 		&& uv run mypy app scripts tests migrations && uv run lint-imports
+	cd apps/backend && uv run ruff check ../../tools/mock-erp && uv run ruff format --check ../../tools/mock-erp \
+		&& uv run mypy --strict ../../tools/mock-erp/main.py ../../tools/mock-erp/fixtures/generate.py ../../tools/mock-erp/tests
+	python3 tools/mock-erp/fixtures/generate.py --check
 
 lint-web: ## eslint, tsc
 	cd apps/web && pnpm lint && pnpm typecheck
