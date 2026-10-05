@@ -48,16 +48,23 @@ def _app(engine: AsyncEngine, redis: Redis) -> FastAPI:
     return app
 
 
+def _client_at(app: FastAPI, ip: str) -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=app, client=(ip, 50000))
+    return httpx.AsyncClient(
+        transport=transport, base_url="https://test", headers={"Origin": ORIGIN}
+    )
+
+
 @pytest.fixture
-async def client(
-    engine: AsyncEngine, redis: Redis, fake_clock: FakeClock
-) -> AsyncIterator[httpx.AsyncClient]:
+async def app(engine: AsyncEngine, redis: Redis, fake_clock: FakeClock) -> FastAPI:
     async with engine.begin() as conn:
         await conn.execute(text("TRUNCATE users CASCADE"))
-    transport = httpx.ASGITransport(app=_app(engine, redis))
-    async with httpx.AsyncClient(
-        transport=transport, base_url="https://test", headers={"Origin": ORIGIN}
-    ) as c:
+    return _app(engine, redis)
+
+
+@pytest.fixture
+async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    async with _client_at(app, "192.0.2.1") as c:
         yield c
 
 
@@ -203,8 +210,48 @@ async def test_unknown_usernames_lock_too(client: httpx.AsyncClient) -> None:  #
     assert (await _login(client, "nobody_here")).status_code == 429
 
 
+async def test_lockout_is_per_ip(app: FastAPI, client: httpx.AsyncClient) -> None:  # AUTH-06
+    await _register(client)
+    async with _client_at(app, "192.0.2.2") as classmate:
+        for _ in range(5):
+            assert (await _login(classmate, password="wrong-" + PASSWORD)).status_code == 401
+        assert (await _login(classmate)).status_code == 429
+    assert (await _login(client)).status_code == 200  # the owner's IP is not locked
+
+
+async def test_username_cap_across_ips(  # AUTH-06
+    app: FastAPI, client: httpx.AsyncClient, fake_clock: FakeClock
+) -> None:
+    await _register(client)
+    for n in range(10):  # 10 IPs x 5 failures = 50 in the hour
+        async with _client_at(app, f"198.51.100.{n}") as c:
+            for _ in range(5):
+                assert (await _login(c, password="wrong-" + PASSWORD)).status_code == 401
+        fake_clock.advance(60)
+
+    resp = await _login(client)  # the correct password from a clean IP
+    assert resp.status_code == 429
+    assert resp.json()["error"]["code"] == "RATE_LIMITED"
+    assert int(resp.headers["retry-after"]) == 3600 - 10 * 60
+
+    fake_clock.advance(3600 - 10 * 60 - 1)
+    assert (await _login(client)).status_code == 429
+    fake_clock.advance(1)  # the first IP's failures leave the hour
+    assert (await _login(client)).status_code == 200
+
+
+async def test_username_cap_counts_unknown_usernames(  # AUTH-05, AUTH-06
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    for n in range(10):
+        async with _client_at(app, f"198.51.100.{n}") as c:
+            for _ in range(5):
+                await _login(c, "nobody_here")
+    assert (await _login(client, "nobody_here")).status_code == 429
+
+
 async def test_login_limit_per_ip(client: httpx.AsyncClient) -> None:  # AUTH-07
-    for i in range(30):  # different accounts, so the per-account lockout never trips
+    for i in range(30):  # different accounts, so the lockout never trips
         assert (await _login(client, f"nobody_{i}")).status_code == 401
     resp = await _login(client, "nobody_30")
     assert resp.status_code == 429

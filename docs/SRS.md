@@ -57,9 +57,9 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: correct credentials return 200 and `Set-Cookie: hmb_session=...; HttpOnly; Secure; SameSite=Lax; Path=/`.
 - **AUTH-05** (must) Login errors never reveal whether the username exists.
   Verify: an unknown username and a wrong password return the same 401 `INVALID_CREDENTIALS` body.
-- **AUTH-06** (must) Account lockout: 5 failed logins for one username within 15 minutes locks login for that username for 15 minutes.
+- **AUTH-06** (must) Login lockout (A-39): 5 failed logins for one username from one IP within 15 minutes locks login for that username from that IP for 15 minutes. Across all IPs, a username is capped at 50 failed logins in any hour; while the cap is reached, login for that username is refused from every IP until the oldest failures are an hour old.
   Verify: the 6th attempt, even with the correct password, returns 429 `RATE_LIMITED` with `Retry-After`; it succeeds after the lock expires (time mocked).
-- **AUTH-07** (must) Per-IP limits, sized for many students sharing one campus IP (the per-account lockout in AUTH-06 is the main login control): login 30 requests/minute (Nginx `limit_req` with burst 10, and the app); register 20/hour; reset request 10/hour.
+- **AUTH-07** (must) Per-IP limits, sized for many students sharing one campus IP (the lockout in AUTH-06 is the main login control): login 30 requests/minute (Nginx `limit_req` with burst 10, and the app); register 20/hour; reset request 10/hour.
   Verify: integration test exceeds each limit and gets 429.
 - **AUTH-08** (must) Sessions expire after 7 days idle or 30 days absolute. The session ID is rotated on login.
   Verify: an expired session returns 401; the session ID before and after login differs.

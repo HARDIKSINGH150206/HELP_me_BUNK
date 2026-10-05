@@ -170,7 +170,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | --- | --- |
 | `core/config.py` | `Settings` (pydantic-settings). Fails at startup if a required value is missing or a placeholder. Separate subsets per process: the API settings have no private key field. |
 | `core/sessions.py` | Redis-backed sessions: `session:{sid}` → `{user_id, created_at, last_seen}`; 7-day idle TTL refreshed on use, 30-day absolute cap. |
-| `core/ratelimit.py` | Fixed-window per-IP counters in Redis (`rl:{scope}:{key}:{window}`) with `Retry-After`; per-account login lockout (`login_fail:*`, `login_lock:*`, SRS AUTH-06). Keys use HMACs of the IP or username. |
+| `core/ratelimit.py` | Fixed-window per-IP counters in Redis (`rl:{scope}:{key}:{window}`) with `Retry-After`; login lockout per (username, IP) pair plus an all-IP cap per username (`login_fail:*`, `login_lock:*`, `login_fail_user:*`, SRS AUTH-06). Keys use HMACs of the IP or username. |
 | `core/errors.py` | `AppError(code, http_status, message, fields)` and one exception handler producing the SRS error shape. |
 | `core/logging.py` | structlog JSON logs with `request_id`/`job_id`; a redaction processor drops keys matching password, token, cookie, secret, authorization, erp_*. |
 | `attendance/rules.py` | `passes`, `display_tenths`, `status`, `can_skip_now`, `must_attend`, `skips_left_semester`, `simulate`, `today_marks`. Integer maths only (SRS BR-02…BR-12). |
@@ -322,8 +322,9 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 | `cooldown:sync:{user_id}` | 1 | 600 s |
 | `circuit:erp` | state, failure timestamps, opened_at | — |
 | `rl:{scope}:{key}:{window}` | counter (`key` = HMAC of the IP) | window length |
-| `login_fail:{hmac(username)}` | sorted set of failed-login times (sliding 15 min, SRS AUTH-06) | 15 min |
-| `login_lock:{hmac(username)}` | time the lock ends | 15 min |
+| `login_fail:{hmac(username)}:{hmac(ip)}` | sorted set of failed-login times for one (username, IP) pair (sliding 15 min, SRS AUTH-06) | 15 min |
+| `login_lock:{hmac(username)}:{hmac(ip)}` | time the pair's lock ends | 15 min |
+| `login_fail_user:{hmac(username)}` | sorted set of failed-login times from all IPs (sliding 1 h, cap 50, SRS AUTH-06) | 1 h |
 | `tg:link:{code}` | user_id | 600 s |
 | `tg:update:{update_id}` | 1 (dedup) | 24 h |
 | `pwreset:{sha256(token)}` | user_id | 30 min |
@@ -506,7 +507,7 @@ Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_AUTH_URL` (ERP login host), `
 | Threat | Control |
 | --- | --- |
 | Leaked secrets in git | Fresh history (Plan P0), gitleaks pre-commit + CI, `.env*` ignored |
-| Password guessing (app) | Argon2id, per-account lockout (AUTH-06, the main control), per-IP limits sized for shared campus IPs (AUTH-07) in Nginx and the app |
+| Password guessing (app) | Argon2id, lockout per (username, IP) with an all-IP cap per username (AUTH-06, the main control), per-IP limits sized for shared campus IPs (AUTH-07) in Nginx and the app |
 | App used to test ERP credentials | Link rate limit, one ERP account per app account, sealed-box path |
 | Session theft | HttpOnly/Secure cookies, rotation, server-side revocation, HSTS |
 | CSRF | SameSite=Lax + Origin check; logout is POST |
@@ -533,7 +534,7 @@ Non-secret settings: `APP_ENV`, `APP_ORIGIN`, `ERP_AUTH_URL` (ERP login host), `
 
 Suggested VPS: 2 vCPU, 4 GB RAM, India region. All containers `restart: unless-stopped` with healthchecks.
 
-Nginx per-IP `limit_req` (SRS AUTH-07): login 30 requests/minute with burst 10. Limits are generous because many students share the campus IP; the per-account lockout (AUTH-06) is the main login control.
+Nginx per-IP `limit_req` (SRS AUTH-07): login 30 requests/minute with burst 10. Limits are generous because many students share the campus IP; the lockout (AUTH-06) is the main login control.
 
 ### Environments
 
