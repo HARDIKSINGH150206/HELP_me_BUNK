@@ -361,7 +361,7 @@ Disconnect asks first: `Disconnect Telegram? You'll stop getting messages here u
 | Not enough timetable data (under 7 days of class history, D-10) | Semester projection and plan recovery show "Not enough timetable data yet." | `/semester`: "Not enough timetable data yet." |
 | `JOB_TIMEOUT` | "That took too long. Please try again in a few minutes." | Same |
 | `SYNC_COOLDOWN` | Refresh disabled with countdown | "You can sync again in 7 minutes." |
-| `RATE_LIMITED` | "Too many attempts. Try again in 15 minutes." | "Slow down a little. Try again in a bit." |
+| `RATE_LIMITED` | "Too many attempts. Try again in N minutes.", where N is `Retry-After` rounded up to whole minutes ("1 minute" when N is 1). The API's `message` already says this; show it as is | "Slow down a little. Try again in a bit." |
 | `INTERNAL_ERROR`, network error | Banner: "Something went wrong. Please try again." + Retry | "Something went wrong on our side. Please try again." |
 | Offline (browser) | Banner: "You're offline. Showing the last data loaded." | — |
 

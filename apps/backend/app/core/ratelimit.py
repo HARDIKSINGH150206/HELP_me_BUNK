@@ -43,11 +43,15 @@ RESET_REQUEST = Limit("reset", 10, 3600)  # used by P3-04
 
 
 def rate_limited(retry_after_s: int) -> AppError:
+    """429 whose message names the same wait as `Retry-After`, in whole minutes (UI-UX §8)."""
+    retry_after_s = max(1, retry_after_s)
+    minutes = math.ceil(retry_after_s / 60)
+    unit = "minute" if minutes == 1 else "minutes"
     return AppError(
         "RATE_LIMITED",
         429,
-        "Too many attempts. Try again later.",
-        headers={"Retry-After": str(max(1, retry_after_s))},
+        f"Too many attempts. Try again in {minutes} {unit}.",
+        headers={"Retry-After": str(retry_after_s)},
     )
 
 

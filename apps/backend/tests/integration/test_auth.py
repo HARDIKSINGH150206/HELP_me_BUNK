@@ -176,6 +176,7 @@ async def test_lockout_after_five_failures(  # AUTH-06
     assert resp.status_code == 429
     assert resp.json()["error"]["code"] == "RATE_LIMITED"
     assert int(resp.headers["retry-after"]) == 15 * 60
+    assert resp.json()["error"]["message"] == "Too many attempts. Try again in 15 minutes."
 
     fake_clock.advance(15 * 60 - 1)
     assert (await _login(client)).status_code == 429
@@ -233,6 +234,7 @@ async def test_username_cap_across_ips(  # AUTH-06
     assert resp.status_code == 429
     assert resp.json()["error"]["code"] == "RATE_LIMITED"
     assert int(resp.headers["retry-after"]) == 3600 - 10 * 60
+    assert resp.json()["error"]["message"] == "Too many attempts. Try again in 50 minutes."
 
     fake_clock.advance(3600 - 10 * 60 - 1)
     assert (await _login(client)).status_code == 429
