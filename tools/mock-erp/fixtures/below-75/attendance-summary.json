@@ -1,0 +1,14 @@
+{
+  "data": {
+    "details": [
+      {"course_code": "BCS501", "course_name": "Software Engineering and Project Management", "present": 20, "total": 23},
+      {"course_code": "BCS502 ", "course_name": "Computer Networks", "present": 10, "total": 13},
+      {"course_code": "BCS503", "course_name": "Theory of Computation", "present": 12, "total": 18},
+      {"course_code": "BCSL504", "course_name": "Web Technology Lab", "present": 5, "total": 5},
+      {"course_code": "BCS515C", "course_name": "Unix System Programming", "present": 15, "total": 18},
+      {"course_code": "BRMK557", "course_name": "Research Methodology and IPR", "present": 13, "total": 15}
+    ]
+  },
+  "status": 200,
+  "success": true
+}

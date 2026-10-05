@@ -1,0 +1,14 @@
+{
+  "data": {
+    "details": [
+      {"course_code": "BCS501", "course_name": "Software Engineering and Project Management", "total": 23, "attended": 20},
+      {"course_code": "BCS502 ", "course_name": "Computer Networks", "total": 13, "attended": 11},
+      {"course_code": "BCS503", "course_name": "Theory of Computation", "total": 18, "attended": 15},
+      {"course_code": "BCSL504", "course_name": "Web Technology Lab", "total": 5, "attended": 5},
+      {"course_code": "BCS515C", "course_name": "Unix System Programming", "total": 18, "attended": 15},
+      {"course_code": "BRMK557", "course_name": "Research Methodology and IPR", "total": 15, "attended": 13}
+    ]
+  },
+  "status": 200,
+  "success": true
+}

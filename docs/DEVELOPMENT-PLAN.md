@@ -68,7 +68,7 @@ The old repo had a production database password and student records in its publi
 | P1-03 | Decide D-05 hosting (VPS provider, Postgres provider) and D-06 email provider | — | Recorded; accounts created | 0.5 | Todo |
 | P1-04 | Start D-02: write to college IT / ERP vendor describing the app, the privacy design and the traffic limits; ask for approval or read-only access | P1-02 | Email sent; reply tracked in DECISIONS.md | 0.5 | Todo |
 | P1-06 | Measure the ERP token lifetime with `tools/erp-probe` (log in, call attendance every 15 min until 401) | P1-05 | Lifetime recorded; `ERP_TOKEN_TTL_SECONDS` set | 0.5 | Todo |
-| P1-07 | Build sanitized fixtures: replace names, roll numbers and IDs with fake values; keep structure exact. At least: normal, below-75, lab blocks, holiday week, new semester | P1-05 | Fixtures in `tools/mock-erp/fixtures/`; gitleaks clean; reviewed by hand | 1 | Todo |
+| P1-07 | Build sanitized fixtures: replace names, roll numbers and IDs with fake values; keep structure exact. At least: normal, below-75, lab blocks, holiday week, new semester | P1-05 | Fixtures in `tools/mock-erp/fixtures/`; gitleaks clean; reviewed by hand | 1 | Done |
 | P1-08 | Confirm with the college office: lab blocks count as 1 class each (BR-07), 74.95% counts as 75% (BR-02), and whether subjects with `is_university_course = 0` are exempt from the 75% rule (D-08) | — | Answer recorded in DECISIONS.md | 0.2 | Todo |
 
 ### Phase 2 — Foundation (week 2)

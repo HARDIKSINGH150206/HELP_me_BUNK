@@ -197,6 +197,12 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 | `changed-shape` | A renamed field (must cause `ERP_SCHEMA_CHANGED`) |
 | `invalid-data` | `present > total` (must cause `ERP_DATA_INVALID`) |
 
+**How they are made (A-43):**
+- `tools/mock-erp/fixtures/generate.py` writes every file; `generate.py --check` fails if a committed file differs.
+- All values are made up from this contract. No fixture is copied or edited from a real response.
+- The fake semester started 1 Sep 2026 and "today" is Mon 5 Oct 2026. Classes are published up to Sat 10 Oct; later months hold holidays only (§3.6). Each subject's `total` equals its active class blocks before today, except in `invalid-data`.
+- Assumption until §4 question 4 is answered: a multi-day holiday is listed under every day it covers.
+
 **Sanitizing rules:**
 - Keep only the fields marked **read** above, plus the `data`/`status`/`success` wrapper. Drop everything else; personal data never appears in a fixture, even sanitized.
 - Replace auids and roll numbers with `TEST0001`.

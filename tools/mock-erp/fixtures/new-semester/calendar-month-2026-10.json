@@ -1,0 +1,56 @@
+{
+  "data": [
+    [
+      {"course_code": "BCS602 ", "date_of_class": "2026-10-01", "start_time": "09:00", "end_time": "10:00", "time_table_id": 76, "active": true},
+      {"course_code": "BCS603", "date_of_class": "2026-10-01", "start_time": "10:00", "end_time": "11:00", "time_table_id": 77, "active": true}
+    ],
+    [
+      {"holiday_name": "Gandhi Jayanti"}
+    ],
+    [],
+    [],
+    [
+      {"course_code": "BCS601", "date_of_class": "2026-10-05", "start_time": "09:00", "end_time": "10:00", "time_table_id": 71, "active": true},
+      {"course_code": "BCS602 ", "date_of_class": "2026-10-05", "start_time": "10:00", "end_time": "11:00", "time_table_id": 72, "active": true}
+    ],
+    [
+      {"course_code": "BCS603", "date_of_class": "2026-10-06", "start_time": "09:00", "end_time": "10:00", "time_table_id": 73, "active": true},
+      {"course_code": "BCS601", "date_of_class": "2026-10-06", "start_time": "10:00", "end_time": "11:00", "time_table_id": 74, "active": true}
+    ],
+    [
+      {"course_code": "BCSL606", "date_of_class": "2026-10-07", "start_time": "09:00", "end_time": "12:15", "time_table_id": 75, "active": true}
+    ],
+    [
+      {"course_code": "BCS602 ", "date_of_class": "2026-10-08", "start_time": "09:00", "end_time": "10:00", "time_table_id": 76, "active": true},
+      {"course_code": "BCS603", "date_of_class": "2026-10-08", "start_time": "10:00", "end_time": "11:00", "time_table_id": 77, "active": true}
+    ],
+    [
+      {"course_code": "BCS601", "date_of_class": "2026-10-09", "start_time": "09:00", "end_time": "10:00", "time_table_id": 78, "active": true},
+      {"course_code": "BCS602 ", "date_of_class": "2026-10-09", "start_time": "10:00", "end_time": "11:00", "time_table_id": 79, "active": true}
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+  ],
+  "status": 200,
+  "success": true
+}
