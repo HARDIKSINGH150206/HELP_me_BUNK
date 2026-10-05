@@ -211,6 +211,15 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 - Keep every remaining field name, type and nesting exactly.
 - Review each file by hand and run gitleaks before committing.
 
+### Mock ERP (`tools/mock-erp`, P4-01, A-44)
+
+- Serves these fixtures on the §3.1–§3.3 and §3.6 paths, for both hosts. Login works with any username and the password `mock-password`. Data calls need the Bearer token from that login.
+- **Scenario per username:** `POST /__admin/users {"TEST0002": "below-75"}`. Other usernames get the default (`normal`), which can be changed with `POST /__admin/config {"default_scenario": …}`.
+- **Faults:** `POST /__admin/config {"fault": {"kind": "status"|"slow", "status": 503, "delay_s": 2, "target": "all"|"auth"|"data"|<route>, "times": 3}}`. `times` limits the fault to the next N matching requests. A 429 carries `Retry-After: 30`. A changed shape is the `changed-shape` scenario; instant token expiry is `token_ttl_s: 0`. `POST /__admin/expire-tokens` ends every token (expiry mid-sync).
+- `GET /__admin/stats` gives requests per route and status, plus in-flight and max concurrent requests (SYNC-07, PERF-04). `POST /__admin/reset` restores the defaults.
+- A month with no fixture returns one empty list per day. A data call for another `student_id` or `semester` returns 404, and an `auid` other than the login username returns `data: []`.
+- **Not captured yet:** the wrong-credentials body (§3.1). The mock sends 401 `{"data": null, "status": 401, "success": false}`, so the client must branch on the status code only.
+
 ## 6. Change log
 
 | Date | Change | Detected by |
