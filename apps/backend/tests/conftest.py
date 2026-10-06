@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 
 import pytest
+import structlog
 
 from app.core.config import get_settings
 
@@ -30,3 +31,11 @@ def fake_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, str]]:
     get_settings.cache_clear()
     yield FAKE_ENV
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def reset_structlog() -> Iterator[None]:
+    """`configure_logging()` binds structlog to the current stdout, which `capsys`
+    closes after the test; later tests that log would write to a closed file."""
+    yield
+    structlog.reset_defaults()

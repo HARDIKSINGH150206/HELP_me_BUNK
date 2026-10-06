@@ -32,3 +32,59 @@ class ErpDataInvalid(ErpError):
         super().__init__(f"{endpoint}: {reason}")
         self.endpoint = endpoint
         self.reason = reason
+
+
+class ErpHttpError(ErpError):
+    """An HTTP-level failure. The message names the endpoint and status only, never a URL."""
+
+    def __init__(self, endpoint: str, status: int | None = None) -> None:
+        super().__init__(f"{endpoint}: {'no response' if status is None else status}")
+        self.endpoint = endpoint
+        self.status = status
+
+
+class ErpAuthInvalid(ErpHttpError):
+    """401 on login: wrong ERP credentials (ERP-04, ERP-10)."""
+
+    code = "ERP_AUTH_INVALID"
+
+
+class ErpForbidden(ErpHttpError):
+    code = "ERP_FORBIDDEN"
+
+
+class ErpRateLimited(ErpHttpError):
+    code = "ERP_RATE_LIMITED"
+
+
+class ErpUnavailable(ErpHttpError):
+    """5xx, a redirect, a timeout, or a connection or TLS error."""
+
+    code = "ERP_UNAVAILABLE"
+
+
+class ErpUnexpectedStatus(ErpHttpError):
+    """Any other 4xx: our request no longer matches the ERP's API (A-44)."""
+
+    code = "ERP_SCHEMA_CHANGED"
+
+
+class ErpTokenRejected(ErpHttpError):
+    """401 on a data call. Credentials handling (P4-04) drops the token and, in
+    [stored] mode, logs in once more (ERP-11). Uncaught, it ends the job as
+    ERP_SESSION_EXPIRED."""
+
+    code = "ERP_SESSION_EXPIRED"
+
+
+class ErpNotFound(ErpHttpError):
+    """404 on a data call. The sync refetches student details (A-33). Uncaught,
+    it ends the job as ERP_SCHEMA_CHANGED."""
+
+    code = "ERP_SCHEMA_CHANGED"
+
+
+class CircuitOpen(ErpError):
+    """The ERP circuit is open; jobs fail fast (SYNC-08)."""
+
+    code = "CIRCUIT_OPEN"

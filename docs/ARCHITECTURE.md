@@ -175,10 +175,10 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `core/logging.py` | structlog JSON logs with `request_id`/`job_id`; a redaction processor drops keys matching password, token, cookie, secret, authorization, erp_*. |
 | `attendance/rules.py` | `passes`, `display_tenths`, `status`, `can_skip_now`, `must_attend`, `skips_left_semester`, `simulate`, `today_marks`. Integer maths only (SRS BR-02…BR-12). |
 | `attendance/projection.py` | Remaining-classes estimate (SRS BR-08, D-10): the weekly pattern (latest week wins per weekday), published classes up to the last published day, then the pattern up to the term's `ends_on`, skipping holidays and term holidays. Also the 7-day history check. Pure functions on plain dates and records; no I/O. |
-| `erp/client.py` | `ErpClient` with `login`, `get_attendance`, `get_courses`, `get_calendar`. Maps HTTP results to typed errors. |
+| `erp/client.py` | `ErpClient` with `login`, `get_student_details`, `get_attendance`, `get_calendar_month` (the sync never calls courses, ERP-CONTRACT §3.4). Maps HTTP results to typed errors in `erp/errors.py` and parses 2xx bodies with `erp/parsers.py`. |
 | `erp/models.py` | Pydantic models of ERP responses (see [ERP-CONTRACT.md](ERP-CONTRACT.md)); `extra="ignore"`, required fields strict. |
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
-| `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers. |
+| `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers, used per job: `check()` before the first ERP call, `record(outcome)` after (A-44). |
 | `services/sync.py` | The integrity pipeline (section 8.2). |
 | `services/audit.py` | `Action` (every ACC-04 action) and `add()`, which stages an `audit_events` row in the caller's transaction (A-42). |
 | `bot/` | `TelegramClient` (thin HTTPX wrapper: `sendMessage`, `editMessageText`, `answerCallbackQuery`, `setWebhook`), Pydantic `Update` models for messages and callback queries, `parser.py` (SRS BOT-11), `handlers.py`, `templates.py`. |
@@ -321,7 +321,8 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 | `erp:token:{user_id}` | ERP bearer token + ERP user id | `ERP_TOKEN_TTL_SECONDS` |
 | `lock:sync:{user_id}` | job id | 120 s |
 | `cooldown:sync:{user_id}` | 1 | 600 s |
-| `circuit:erp` | state, failure timestamps, opened_at | — |
+| `circuit:erp` | hash: `opened_at`, `probe_until` (half-open probe lease, 120 s); times compared in code (A-38) | — |
+| `circuit:erp:failures` | sorted set of counted failure times (sliding 5 min) | 5 min |
 | `rl:{scope}:{key}:{window}` | counter (`key` = HMAC of the IP) | window length |
 | `login_fail:{hmac(username)}:{hmac(ip)}` | sorted set of failed-login times for one (username, IP) pair (sliding 15 min, SRS AUTH-06) | 15 min |
 | `login_lock:{hmac(username)}:{hmac(ip)}` | time the pair's lock ends | 15 min |
@@ -428,14 +429,16 @@ If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only
 | --- | --- | --- |
 | 2xx, valid | — | — |
 | 401 on login | `ERP_AUTH_INVALID` | No; link status → `invalid` |
-| 401 on data call | Drop cached token. [stored] Log in once more; a 401 on that login → `ERP_AUTH_INVALID`. [token_only] `ERP_SESSION_EXPIRED`; link stays `active` (SRS ERP-11) | [stored] one re-login; [token_only] no |
+| 401 on data call (`ErpTokenRejected`) | Drop cached token. [stored] Log in once more; a 401 on that login → `ERP_AUTH_INVALID`. [token_only] `ERP_SESSION_EXPIRED`; link stays `active` (SRS ERP-11) | [stored] one re-login; [token_only] no |
 | 403 | `ERP_FORBIDDEN` | No; admin alert |
 | 429 | `ERP_RATE_LIMITED` | Yes (link jobs: once, after 30 s), counts toward circuit |
-| 5xx, timeout, connection error | `ERP_UNAVAILABLE` | Yes (link jobs: once, after 30 s), counts toward circuit |
+| 404 on data call (`ErpNotFound`) | Refetch student details once (A-33); otherwise `ERP_SCHEMA_CHANGED` | No |
+| 5xx, 3xx (redirects not followed), timeout, connection, TLS or decoding error | `ERP_UNAVAILABLE` | Yes (link jobs: once, after 30 s), counts toward circuit |
+| Any other 4xx (400, 404 on login, 405, 422…) | `ERP_SCHEMA_CHANGED` (A-44) | No; admin alert |
 | Parse failure | `ERP_SCHEMA_CHANGED` | No; admin alert |
 
 - **Concurrency:** Arq `max_jobs = 5` on the `erp` queue, one `worker-erp` replica. If a second replica is ever added, a Redis semaphore (`erp:slots`) keeps the global limit at 5.
-- **Circuit breaker:** 10 counted failures in 5 minutes → open for 10 minutes → half-open: one probe job.
+- **Circuit breaker:** 10 counted failures (`ERP_UNAVAILABLE`, `ERP_RATE_LIMITED`) in 5 minutes → open for 10 minutes → half-open: one probe job. A counted failure reopens it; any other outcome closes it (A-44).
 
 ## 10. Credentials and secrets
 

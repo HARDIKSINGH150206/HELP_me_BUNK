@@ -1,0 +1,242 @@
+"""ErpClient over httpx.MockTransport (ARCHITECTURE §9; P4-01's live mock ERP is used from P4-09).
+
+Bodies come from the synthetic `normal` fixtures (A-43). Nothing here calls a
+real ERP (CLAUDE.md hard rule 2).
+"""
+
+import json
+import logging
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.core.logging import configure_logging
+from app.erp.client import TIMEOUT, ErpClient, make_http_client, user_agent
+from app.erp.errors import (
+    ErpAuthInvalid,
+    ErpError,
+    ErpForbidden,
+    ErpNotFound,
+    ErpRateLimited,
+    ErpSchemaChanged,
+    ErpTokenRejected,
+    ErpUnavailable,
+    ErpUnexpectedStatus,
+)
+
+FIXTURES = Path(__file__).resolve().parents[4] / "tools" / "mock-erp" / "fixtures" / "normal"
+AUTH = "http://erp-auth.test"
+API = "http://erp-api.test/"
+AGENT = user_agent("https://app.example")
+# Stand in for an auid and a token: neither may reach an error or a log line.
+AUID = "AUIDSENTINEL4821"
+TOKEN = "token-sentinel-9930"
+
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def fixture(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
+
+
+def client(handler: Handler) -> ErpClient:
+    http = make_http_client(AGENT, transport=httpx.MockTransport(handler))
+    return ErpClient(http, AUTH, API)
+
+
+def respond(status: int, body: bytes = b"{}") -> Handler:
+    return lambda _req: httpx.Response(status, content=body)
+
+
+def raise_(exc: type[httpx.RequestError]) -> Handler:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise exc(f"failed for {request.url}", request=request)
+
+    return handler
+
+
+async def call(c: ErpClient, endpoint: str) -> object:
+    match endpoint:
+        case "login":
+            return await c.login("TEST0001", "pw-sentinel")
+        case "student_details":
+            return await c.get_student_details(TOKEN, AUID)
+        case "attendance_summary":
+            return await c.get_attendance(TOKEN, 2001, 5)
+        case _:
+            return await c.get_calendar_month(TOKEN, 2001, 2026, 10)
+
+
+DATA_ENDPOINTS = ["student_details", "attendance_summary", "calendar_month"]
+ALL_ENDPOINTS = ["login", *DATA_ENDPOINTS]
+
+
+def test_user_agent_is_honest() -> None:  # ARCHITECTURE §9, A-44
+    assert AGENT == "HELP-me-BUNK/0.1.0 (+https://app.example)"
+
+
+def test_http_client_settings() -> None:  # ARCHITECTURE §9
+    http = make_http_client(AGENT)
+    assert http.timeout == TIMEOUT
+    assert (TIMEOUT.connect, TIMEOUT.read) == (5.0, 20.0)
+    assert http.follow_redirects is False
+
+
+async def test_login_request_and_result() -> None:  # ERP-CONTRACT §3.1
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, content=fixture("authenticate.json"))
+
+    login = await client(handler).login("TEST0001", "pw-sentinel")
+    assert (login.token, login.user_id) == ("mock-erp-token-0001", 101)
+    (req,) = seen
+    assert (req.method, str(req.url)) == ("POST", f"{AUTH}/api/authenticate")
+    assert json.loads(req.content) == {"username": "TEST0001", "password": "pw-sentinel"}
+    assert "authorization" not in req.headers
+    assert req.headers["user-agent"] == AGENT
+
+
+async def test_data_requests() -> None:  # ERP-CONTRACT §3.2, §3.3, §3.6
+    seen: list[httpx.Request] = []
+    bodies = {
+        "/api/student/getStudentDetailsBasedOnAuidAndStrudentId": "student-details.json",
+        "/api/student/2001/attendance/5": "attendance-summary.json",
+        "/api/academic/timeTableDetailsOfStudentOrEmployeeForMobile": "calendar-month-2026-10.json",
+    }
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, content=fixture(bodies[req.url.path]))
+
+    c = client(handler)
+    student = await c.get_student_details(TOKEN, AUID)
+    subjects = await c.get_attendance(TOKEN, 2001, 5)
+    month = await c.get_calendar_month(TOKEN, 2001, 2026, 10)
+
+    assert (student.id, student.current_sem) == (2001, 5)
+    assert len(subjects) == 6
+    assert (month.year, month.month) == (2026, 10)
+    assert dict(seen[0].url.params) == {"auid": AUID}
+    assert dict(seen[2].url.params) == {"student_id": "2001", "year": "2026", "month": "10"}
+    for req in seen:
+        assert req.method == "GET"
+        assert req.url.host == "erp-api.test"
+        assert req.headers["authorization"] == f"Bearer {TOKEN}"
+        # Ours only, plus what httpx always sends; no copied browser headers.
+        assert set(req.headers) <= {
+            "host", "accept", "accept-encoding", "connection", "user-agent", "authorization"
+        }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "status", "expected"),
+    [
+        ("login", 401, ErpAuthInvalid),
+        *[(e, 401, ErpTokenRejected) for e in DATA_ENDPOINTS],
+        *[(e, 403, ErpForbidden) for e in ALL_ENDPOINTS],
+        *[(e, 404, ErpNotFound) for e in DATA_ENDPOINTS],
+        ("login", 404, ErpUnexpectedStatus),
+        *[(e, 429, ErpRateLimited) for e in ALL_ENDPOINTS],
+        *[(e, s, ErpUnavailable) for e in ALL_ENDPOINTS for s in (500, 502, 503, 302)],
+        *[(e, s, ErpUnexpectedStatus) for e in ALL_ENDPOINTS for s in (400, 405, 422)],
+    ],
+)
+async def test_status_mapping(  # ARCHITECTURE §9, ERP-10, ERP-11, A-44
+    endpoint: str, status: int, expected: type[ErpError]
+) -> None:
+    with pytest.raises(expected) as info:
+        await call(client(respond(status)), endpoint)
+    assert type(info.value) is expected
+    assert info.value.endpoint == endpoint  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("expected", "code"),
+    [
+        (ErpAuthInvalid, "ERP_AUTH_INVALID"),
+        (ErpTokenRejected, "ERP_SESSION_EXPIRED"),
+        (ErpForbidden, "ERP_FORBIDDEN"),
+        (ErpNotFound, "ERP_SCHEMA_CHANGED"),
+        (ErpRateLimited, "ERP_RATE_LIMITED"),
+        (ErpUnavailable, "ERP_UNAVAILABLE"),
+        (ErpUnexpectedStatus, "ERP_SCHEMA_CHANGED"),
+    ],
+)
+def test_every_error_has_a_job_code(expected: type[ErpError], code: str) -> None:  # SRS §4
+    assert expected.code == code
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        httpx.ConnectTimeout,
+        httpx.ReadTimeout,
+        httpx.ConnectError,
+        httpx.RemoteProtocolError,
+        httpx.DecodingError,
+    ],
+)
+@pytest.mark.parametrize("endpoint", ALL_ENDPOINTS)
+async def test_transport_failures_are_unavailable(  # ARCHITECTURE §9, SYNC-08
+    endpoint: str, exc: type[httpx.RequestError]
+) -> None:
+    with pytest.raises(ErpUnavailable) as info:
+        await call(client(raise_(exc)), endpoint)
+    assert info.value.status is None
+
+
+@pytest.mark.parametrize("endpoint", ALL_ENDPOINTS)
+async def test_changed_shape_is_schema_changed(endpoint: str) -> None:  # SYNC-05
+    with pytest.raises(ErpSchemaChanged):
+        await call(client(respond(200, b'{"data": {"renamed": 1}}')), endpoint)
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        respond(500),
+        respond(401),
+        respond(404),
+        raise_(httpx.ConnectError),
+        raise_(httpx.ReadTimeout),
+    ],
+)
+async def test_errors_and_logs_never_carry_the_url(  # CLAUDE.md rule 6
+    handler: Handler, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_logging()
+    with pytest.raises(ErpError) as info:
+        await client(handler).get_student_details(TOKEN, AUID)
+    exc = info.value
+    assert exc.__cause__ is None
+    assert exc.__context__ is None
+    out = capsys.readouterr().out
+    for secret in (AUID, TOKEN, "erp-api.test"):
+        assert secret not in str(exc)
+        assert secret not in out
+    line = json.loads(out.strip().splitlines()[-1])
+    assert line["event"] == "erp_request"
+    assert line["endpoint"] == "student_details"
+
+
+async def test_success_is_logged_without_ids(capsys: pytest.CaptureFixture[str]) -> None:  # rule 6
+    configure_logging()
+    await client(respond(200, fixture("attendance-summary.json"))).get_attendance(TOKEN, 2001, 5)
+    line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert {k: line[k] for k in ("event", "endpoint", "status", "outcome")} == {
+        "event": "erp_request",
+        "endpoint": "attendance_summary",
+        "status": 200,
+        "outcome": "ok",
+    }
+    assert set(line) == {"event", "endpoint", "status", "duration_ms", "outcome", "level", "ts"}
+
+
+def test_httpx_does_not_log_urls() -> None:  # CLAUDE.md rule 6
+    # httpx logs "HTTP Request: GET <full URL>" at INFO.
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
