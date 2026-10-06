@@ -133,7 +133,7 @@ One month per call (`month` without a leading zero).
 - `data` is an array with one element per day of the month: index `i` is day `i + 1`. October gave 31 elements in probe run 2.
 - Each day is an array of 0–6 entries, and each entry is either a class or a holiday.
 
-**Classifying entries:** an entry is a **holiday** if it has `holiday_name`; otherwise it is a **class**. In probe run 2, class entries had no holiday fields at all.
+**Classifying entries:** an entry is a **holiday** if it has a non-null `holiday_name`; otherwise it is a **class** (so a class entry that ever carries `holiday_name: null` stays a class). In probe run 2, class entries had no holiday fields at all.
 
 | Class entry field | Type | Use |
 | --- | --- | --- |
