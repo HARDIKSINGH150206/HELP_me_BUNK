@@ -9,6 +9,7 @@ dependencies = [
     "arq>=0.28",
     "asyncpg>=0.31.0",
     "fastapi>=0.142.2",
+    "httpx>=0.28.1",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "pynacl>=1.6.2",
@@ -21,7 +22,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
     "import-linter>=2.15",
     "mypy>=2.4.0",
     "pytest>=9.1.1",
