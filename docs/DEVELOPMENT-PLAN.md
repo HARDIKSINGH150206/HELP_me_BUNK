@@ -100,7 +100,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
 | P4-01 | Mock ERP (`tools/mock-erp`): serves fixtures; admin endpoint to switch to slow, 5xx, 429, 401, changed shape, instant token expiry | P1-07, P2-04, P1-05 | ARCH §17 | 1 | Done |
-| P4-02 | ERP Pydantic models + parsers + contract tests over every fixture | P1-07, P1-05 | SRS 6.3 step 1 | 1 | Todo |
+| P4-02 | ERP Pydantic models + parsers + contract tests over every fixture | P1-07, P1-05 | SRS 6.3 step 1 | 1 | Done: `app/erp/{models,parsers,errors}.py`; contract tests over all 8 fixture scenarios in `tests/contract/` |
 | P4-03 | `ErpClient` with timeouts, honest User-Agent, error mapping; Redis circuit breaker | P4-01, P4-02, P1-05 | SYNC-08, ARCH §9 | 1.5 | Todo |
 | P4-04 | `make keys` (sealed-box pair; already added with `make env-dev`), API-side sealing, `CredentialProvider` for both modes, token cache, data-call 401 handling | P4-03, P1-01, P1-05 | ERP-02, ERP-07, ERP-08, ERP-11, SYNC-11, SEC-05 | 1 | Todo |
 | P4-05 | `worker-erp`: `link_erp` and `sync_user` jobs, per-user lock, retry policy, `sync_jobs` status updates, `max_jobs=5` | P4-04, P3-02, P1-05 | ERP-03/04/05, SYNC-06, SYNC-07, REL-04 | 1.5 | Todo |
