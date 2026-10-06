@@ -50,7 +50,7 @@ log = structlog.get_logger()
 
 
 def user_agent(contact_url: str) -> str:
-    """`HELP-me-BUNK/<version> (+<contact URL>)`; the contact URL is APP_ORIGIN (A-44)."""
+    """`HELP-me-BUNK/<version> (+<contact URL>)`; the contact URL is APP_ORIGIN (A-45)."""
     return f"HELP-me-BUNK/{APP_VERSION} (+{contact_url})"
 
 

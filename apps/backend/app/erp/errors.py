@@ -64,7 +64,7 @@ class ErpUnavailable(ErpHttpError):
 
 
 class ErpUnexpectedStatus(ErpHttpError):
-    """Any other 4xx: our request no longer matches the ERP's API (A-44)."""
+    """Any other 4xx: our request no longer matches the ERP's API (A-45)."""
 
     code = "ERP_SCHEMA_CHANGED"
 
@@ -92,7 +92,7 @@ class ErpNotFound(Exception):
 
 
 class ErpStudentNotFound(ErpHttpError):
-    """A data call still returns 404 after student details were refetched (A-33, A-44)."""
+    """A data call still returns 404 after student details were refetched (A-33, A-45)."""
 
     code = "ERP_SCHEMA_CHANGED"
 

@@ -76,7 +76,7 @@ DATA_ENDPOINTS = ["student_details", "attendance_summary", "calendar_month"]
 ALL_ENDPOINTS = ["login", *DATA_ENDPOINTS]
 
 
-def test_user_agent_is_honest() -> None:  # ARCHITECTURE §9, A-44
+def test_user_agent_is_honest() -> None:  # ARCHITECTURE §9, A-45
     assert AGENT == "HELP-me-BUNK/0.1.0 (+https://app.example)"
 
 
@@ -148,7 +148,7 @@ async def test_data_requests() -> None:  # ERP-CONTRACT §3.2, §3.3, §3.6
         *[(e, s, ErpUnexpectedStatus) for e in ALL_ENDPOINTS for s in (400, 405, 422)],
     ],
 )
-async def test_status_mapping(  # ARCHITECTURE §9, ERP-10, ERP-11, A-44
+async def test_status_mapping(  # ARCHITECTURE §9, ERP-10, ERP-11, A-45
     endpoint: str, status: int, expected: type[Exception]
 ) -> None:
     with pytest.raises(expected) as info:
@@ -245,7 +245,7 @@ def test_httpx_does_not_log_urls() -> None:  # CLAUDE.md rule 6
         assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
 
 
-def test_first_404_has_no_job_code() -> None:  # A-33, A-44
+def test_first_404_has_no_job_code() -> None:  # A-33, A-45
     # Only a 404 after a refetch may end a job, as ERP_SCHEMA_CHANGED.
     assert not issubclass(ErpNotFound, ErpError)
 
@@ -283,7 +283,7 @@ async def test_stored_reference_used_when_it_works() -> None:  # A-33
     assert paths == ["/api/student/2001/attendance/5"]
 
 
-async def test_404_refetches_details_once_and_retries() -> None:  # A-33, A-44
+async def test_404_refetches_details_once_and_retries() -> None:  # A-33, A-45
     c, paths = refresh_client(1)
     subjects, used = await c.with_student_refresh(TOKEN, AUID, STALE, attendance(c))
     assert len(subjects) == 6
@@ -295,7 +295,7 @@ async def test_404_refetches_details_once_and_retries() -> None:  # A-33, A-44
     ]
 
 
-async def test_second_404_is_student_not_found() -> None:  # A-33, A-44
+async def test_second_404_is_student_not_found() -> None:  # A-33, A-45
     c, paths = refresh_client(2)
     with pytest.raises(ErpStudentNotFound) as info:
         await c.with_student_refresh(TOKEN, AUID, STALE, attendance(c))
@@ -312,7 +312,7 @@ async def test_no_stored_reference_fetches_details_first() -> None:  # A-33
     assert paths == [DETAILS_PATH, "/api/student/2001/attendance/5"]
 
 
-async def test_404_with_fresh_details_does_not_refetch_again() -> None:  # A-33, A-44
+async def test_404_with_fresh_details_does_not_refetch_again() -> None:  # A-33, A-45
     c, paths = refresh_client(1)
     with pytest.raises(ErpStudentNotFound):
         await c.with_student_refresh(TOKEN, AUID, None, attendance(c))

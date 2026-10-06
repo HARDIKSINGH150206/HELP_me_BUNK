@@ -178,7 +178,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `erp/client.py` | `ErpClient` with `login`, `get_student_details`, `get_attendance`, `get_calendar_month` (the sync never calls courses, ERP-CONTRACT §3.4). Maps HTTP results to typed errors in `erp/errors.py` and parses 2xx bodies with `erp/parsers.py`. `with_student_refresh` runs a data call with the stored student reference, refetching it once on a 404 (A-33). |
 | `erp/models.py` | Pydantic models of ERP responses (see [ERP-CONTRACT.md](ERP-CONTRACT.md)); `extra="ignore"`, required fields strict. |
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
-| `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers, used per job: `check()` before the first ERP call, `record(outcome)` after (A-44). |
+| `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers, used per job: `check()` before the first ERP call, `record(outcome)` after (A-45). |
 | `services/sync.py` | The integrity pipeline (section 8.2). |
 | `services/audit.py` | `Action` (every ACC-04 action) and `add()`, which stages an `audit_events` row in the caller's transaction (A-42). |
 | `bot/` | `TelegramClient` (thin HTTPX wrapper: `sendMessage`, `editMessageText`, `answerCallbackQuery`, `setWebhook`), Pydantic `Update` models for messages and callback queries, `parser.py` (SRS BOT-11), `handlers.py`, `templates.py`. |
@@ -432,13 +432,13 @@ If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only
 | 401 on data call (`ErpTokenRejected`) | Drop cached token. [stored] Log in once more; a 401 on that login → `ERP_AUTH_INVALID`. [token_only] `ERP_SESSION_EXPIRED`; link stays `active` (SRS ERP-11) | [stored] one re-login; [token_only] no |
 | 403 | `ERP_FORBIDDEN` | No; admin alert |
 | 429 | `ERP_RATE_LIMITED` | Yes (link jobs: once, after 30 s), counts toward circuit |
-| 404 on data call (`ErpNotFound`, internal) | Refetch student details once and retry the call (A-33, `ErpClient.with_student_refresh`). A second 404 → `ErpStudentNotFound`, `ERP_SCHEMA_CHANGED` (A-44) | One refetch; then no; admin alert |
+| 404 on data call (`ErpNotFound`, internal) | Refetch student details once and retry the call (A-33, `ErpClient.with_student_refresh`). A second 404 → `ErpStudentNotFound`, `ERP_SCHEMA_CHANGED` (A-45) | One refetch; then no; admin alert |
 | 5xx, 3xx (redirects not followed), timeout, connection, TLS or decoding error | `ERP_UNAVAILABLE` | Yes (link jobs: once, after 30 s), counts toward circuit |
-| Any other 4xx (400, 404 on login, 405, 422…) | `ERP_SCHEMA_CHANGED` (A-44) | No; admin alert |
+| Any other 4xx (400, 404 on login, 405, 422…) | `ERP_SCHEMA_CHANGED` (A-45) | No; admin alert |
 | Parse failure | `ERP_SCHEMA_CHANGED` | No; admin alert |
 
 - **Concurrency:** Arq `max_jobs = 5` on the `erp` queue, one `worker-erp` replica. If a second replica is ever added, a Redis semaphore (`erp:slots`) keeps the global limit at 5.
-- **Circuit breaker:** 10 counted failures (`ERP_UNAVAILABLE`, `ERP_RATE_LIMITED`) in 5 minutes → open for 10 minutes → half-open: one probe job. A counted failure reopens it; any other outcome closes it (A-44).
+- **Circuit breaker:** 10 counted failures (`ERP_UNAVAILABLE`, `ERP_RATE_LIMITED`) in 5 minutes → open for 10 minutes → half-open: one probe job. A counted failure reopens it; any other outcome closes it (A-45).
 
 ## 10. Credentials and secrets
 
