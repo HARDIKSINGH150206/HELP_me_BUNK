@@ -77,9 +77,22 @@ class ErpTokenRejected(ErpHttpError):
     code = "ERP_SESSION_EXPIRED"
 
 
-class ErpNotFound(ErpHttpError):
-    """404 on a data call. The sync refetches student details (A-33). Uncaught,
-    it ends the job as ERP_SCHEMA_CHANGED."""
+class ErpNotFound(Exception):
+    """404 on a data call: the stored student id or semester may be stale (A-33).
+
+    An internal signal, not a job outcome, so it has no error code.
+    `ErpClient.with_student_refresh` catches it, refetches student details
+    once and retries; a second 404 raises `ErpStudentNotFound`.
+    """
+
+    def __init__(self, endpoint: str, status: int = 404) -> None:
+        super().__init__(f"{endpoint}: {status}")
+        self.endpoint = endpoint
+        self.status = status
+
+
+class ErpStudentNotFound(ErpHttpError):
+    """A data call still returns 404 after student details were refetched (A-33, A-44)."""
 
     code = "ERP_SCHEMA_CHANGED"
 

@@ -175,7 +175,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `core/logging.py` | structlog JSON logs with `request_id`/`job_id`; a redaction processor drops keys matching password, token, cookie, secret, authorization, erp_*. |
 | `attendance/rules.py` | `passes`, `display_tenths`, `status`, `can_skip_now`, `must_attend`, `skips_left_semester`, `simulate`, `today_marks`. Integer maths only (SRS BR-02…BR-12). |
 | `attendance/projection.py` | Remaining-classes estimate (SRS BR-08, D-10): the weekly pattern (latest week wins per weekday), published classes up to the last published day, then the pattern up to the term's `ends_on`, skipping holidays and term holidays. Also the 7-day history check. Pure functions on plain dates and records; no I/O. |
-| `erp/client.py` | `ErpClient` with `login`, `get_student_details`, `get_attendance`, `get_calendar_month` (the sync never calls courses, ERP-CONTRACT §3.4). Maps HTTP results to typed errors in `erp/errors.py` and parses 2xx bodies with `erp/parsers.py`. |
+| `erp/client.py` | `ErpClient` with `login`, `get_student_details`, `get_attendance`, `get_calendar_month` (the sync never calls courses, ERP-CONTRACT §3.4). Maps HTTP results to typed errors in `erp/errors.py` and parses 2xx bodies with `erp/parsers.py`. `with_student_refresh` runs a data call with the stored student reference, refetching it once on a 404 (A-33). |
 | `erp/models.py` | Pydantic models of ERP responses (see [ERP-CONTRACT.md](ERP-CONTRACT.md)); `extra="ignore"`, required fields strict. |
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
 | `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers, used per job: `check()` before the first ERP call, `record(outcome)` after (A-44). |
@@ -432,7 +432,7 @@ If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only
 | 401 on data call (`ErpTokenRejected`) | Drop cached token. [stored] Log in once more; a 401 on that login → `ERP_AUTH_INVALID`. [token_only] `ERP_SESSION_EXPIRED`; link stays `active` (SRS ERP-11) | [stored] one re-login; [token_only] no |
 | 403 | `ERP_FORBIDDEN` | No; admin alert |
 | 429 | `ERP_RATE_LIMITED` | Yes (link jobs: once, after 30 s), counts toward circuit |
-| 404 on data call (`ErpNotFound`) | Refetch student details once (A-33); otherwise `ERP_SCHEMA_CHANGED` | No |
+| 404 on data call (`ErpNotFound`, internal) | Refetch student details once and retry the call (A-33, `ErpClient.with_student_refresh`). A second 404 → `ErpStudentNotFound`, `ERP_SCHEMA_CHANGED` (A-44) | One refetch; then no; admin alert |
 | 5xx, 3xx (redirects not followed), timeout, connection, TLS or decoding error | `ERP_UNAVAILABLE` | Yes (link jobs: once, after 30 s), counts toward circuit |
 | Any other 4xx (400, 404 on login, 405, 422…) | `ERP_SCHEMA_CHANGED` (A-44) | No; admin alert |
 | Parse failure | `ERP_SCHEMA_CHANGED` | No; admin alert |

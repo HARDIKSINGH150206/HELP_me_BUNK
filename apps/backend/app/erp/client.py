@@ -14,6 +14,7 @@ outside the `except` block that caught the httpx error, so they carry no
 
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from typing import Literal
 
 import httpx
@@ -25,6 +26,7 @@ from app.erp.errors import (
     ErpHttpError,
     ErpNotFound,
     ErpRateLimited,
+    ErpStudentNotFound,
     ErpTokenRejected,
     ErpUnavailable,
     ErpUnexpectedStatus,
@@ -64,7 +66,7 @@ def make_http_client(
     )
 
 
-def _status_error(endpoint: str, status: int, *, login: bool) -> ErpHttpError:
+def _status_error(endpoint: str, status: int, *, login: bool) -> ErpHttpError | ErpNotFound:
     """The typed error for a non-2xx status (ARCHITECTURE §9)."""
     if status == 401:
         return ErpAuthInvalid(endpoint, status) if login else ErpTokenRejected(endpoint, status)
@@ -131,6 +133,40 @@ class ErpClient:
         )
         return parse_calendar_month(body, year, month)
 
+    async def with_student_refresh[T](
+        self,
+        token: str,
+        auid: str,
+        student: StudentDetails | None,
+        fetch: Callable[[StudentDetails], Awaitable[T]],
+    ) -> tuple[T, StudentDetails]:
+        """Run a data call with the stored student id and semester, refreshing them on a 404 (A-33).
+
+        `student` is the stored reference, or None if there is none yet; then
+        details are fetched first. A 404 from `fetch` means the reference may be
+        stale (for example a new semester): details are refetched once and the
+        call retried. A 404 with freshly fetched details is `ErpStudentNotFound`
+        (ERP_SCHEMA_CHANGED). Returns the result and the reference used, which
+        the caller stores if it changed.
+        """
+        fresh = student is None
+        if student is None:
+            student = await self.get_student_details(token, auid)
+        try:
+            return await fetch(student), student
+        except ErpNotFound as exc:
+            endpoint = exc.endpoint
+        if not fresh:
+            log.info("erp_student_refresh", endpoint=endpoint)
+            student = await self.get_student_details(token, auid)
+            try:
+                return await fetch(student), student
+            except ErpNotFound:
+                pass
+        # Raised outside the except blocks, like every mapped error here.
+        log.warning("erp_student_not_found", endpoint=endpoint)
+        raise ErpStudentNotFound(endpoint, 404)
+
     async def _send(
         self,
         endpoint: str,
@@ -155,13 +191,16 @@ class ErpClient:
             failure = type(exc).__name__
 
         elapsed_ms = round((time.monotonic() - started) * 1000)
-        error: ErpHttpError | None = None
+        error: ErpHttpError | ErpNotFound | None = None
         if status is None:
             error = ErpUnavailable(endpoint)
         elif not 200 <= status < 300:
             error = _status_error(endpoint, status, login=token is None)
 
-        outcome = failure or (error.code if error is not None else "ok")
+        if error is None:
+            outcome = failure or "ok"
+        else:
+            outcome = failure or (error.code if isinstance(error, ErpHttpError) else "not_found")
         log.info(
             "erp_request", endpoint=endpoint, status=status, duration_ms=elapsed_ms, outcome=outcome
         )

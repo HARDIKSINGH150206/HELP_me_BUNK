@@ -6,7 +6,8 @@ real ERP (CLAUDE.md hard rule 2).
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from itertools import count
 from pathlib import Path
 
 import httpx
@@ -21,10 +22,12 @@ from app.erp.errors import (
     ErpNotFound,
     ErpRateLimited,
     ErpSchemaChanged,
+    ErpStudentNotFound,
     ErpTokenRejected,
     ErpUnavailable,
     ErpUnexpectedStatus,
 )
+from app.erp.models import StudentDetails, SubjectAttendance
 
 FIXTURES = Path(__file__).resolve().parents[4] / "tools" / "mock-erp" / "fixtures" / "normal"
 AUTH = "http://erp-auth.test"
@@ -146,12 +149,12 @@ async def test_data_requests() -> None:  # ERP-CONTRACT §3.2, §3.3, §3.6
     ],
 )
 async def test_status_mapping(  # ARCHITECTURE §9, ERP-10, ERP-11, A-44
-    endpoint: str, status: int, expected: type[ErpError]
+    endpoint: str, status: int, expected: type[Exception]
 ) -> None:
     with pytest.raises(expected) as info:
         await call(client(respond(status)), endpoint)
     assert type(info.value) is expected
-    assert info.value.endpoint == endpoint  # type: ignore[attr-defined]
+    assert getattr(info.value, "endpoint", None) == endpoint
 
 
 @pytest.mark.parametrize(
@@ -160,7 +163,7 @@ async def test_status_mapping(  # ARCHITECTURE §9, ERP-10, ERP-11, A-44
         (ErpAuthInvalid, "ERP_AUTH_INVALID"),
         (ErpTokenRejected, "ERP_SESSION_EXPIRED"),
         (ErpForbidden, "ERP_FORBIDDEN"),
-        (ErpNotFound, "ERP_SCHEMA_CHANGED"),
+        (ErpStudentNotFound, "ERP_SCHEMA_CHANGED"),
         (ErpRateLimited, "ERP_RATE_LIMITED"),
         (ErpUnavailable, "ERP_UNAVAILABLE"),
         (ErpUnexpectedStatus, "ERP_SCHEMA_CHANGED"),
@@ -209,7 +212,7 @@ async def test_errors_and_logs_never_carry_the_url(  # CLAUDE.md rule 6
     handler: Handler, capsys: pytest.CaptureFixture[str]
 ) -> None:
     configure_logging()
-    with pytest.raises(ErpError) as info:
+    with pytest.raises((ErpError, ErpNotFound)) as info:
         await client(handler).get_student_details(TOKEN, AUID)
     exc = info.value
     assert exc.__cause__ is None
@@ -240,3 +243,93 @@ def test_httpx_does_not_log_urls() -> None:  # CLAUDE.md rule 6
     # httpx logs "HTTP Request: GET <full URL>" at INFO.
     for name in ("httpx", "httpcore"):
         assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
+
+
+def test_first_404_has_no_job_code() -> None:  # A-33, A-44
+    # Only a 404 after a refetch may end a job, as ERP_SCHEMA_CHANGED.
+    assert not issubclass(ErpNotFound, ErpError)
+
+
+STALE = StudentDetails(id=1999, current_sem=4)
+DETAILS_PATH = "/api/student/getStudentDetailsBasedOnAuidAndStrudentId"
+
+
+def refresh_client(attendance_404s: int) -> tuple[ErpClient, list[str]]:
+    """Student details answer 2001/5; the attendance call 404s the first N times."""
+    paths: list[str] = []
+    misses = count()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        paths.append(req.url.path)
+        if req.url.path == DETAILS_PATH:
+            return httpx.Response(200, content=fixture("student-details.json"))
+        if next(misses) < attendance_404s:
+            return httpx.Response(404)
+        return httpx.Response(200, content=fixture("attendance-summary.json"))
+
+    return client(handler), paths
+
+
+def attendance(c: ErpClient) -> Callable[[StudentDetails], Awaitable[list[SubjectAttendance]]]:
+    return lambda s: c.get_attendance(TOKEN, s.id, s.current_sem)
+
+
+async def test_stored_reference_used_when_it_works() -> None:  # A-33
+    c, paths = refresh_client(0)
+    current = StudentDetails(id=2001, current_sem=5)
+    subjects, used = await c.with_student_refresh(TOKEN, AUID, current, attendance(c))
+    assert len(subjects) == 6
+    assert used == current
+    assert paths == ["/api/student/2001/attendance/5"]
+
+
+async def test_404_refetches_details_once_and_retries() -> None:  # A-33, A-44
+    c, paths = refresh_client(1)
+    subjects, used = await c.with_student_refresh(TOKEN, AUID, STALE, attendance(c))
+    assert len(subjects) == 6
+    assert (used.id, used.current_sem) == (2001, 5)  # the caller stores the new reference
+    assert paths == [
+        "/api/student/1999/attendance/4",
+        DETAILS_PATH,
+        "/api/student/2001/attendance/5",
+    ]
+
+
+async def test_second_404_is_student_not_found() -> None:  # A-33, A-44
+    c, paths = refresh_client(2)
+    with pytest.raises(ErpStudentNotFound) as info:
+        await c.with_student_refresh(TOKEN, AUID, STALE, attendance(c))
+    assert info.value.code == "ERP_SCHEMA_CHANGED"
+    assert info.value.endpoint == "attendance_summary"
+    assert (info.value.__cause__, info.value.__context__) == (None, None)
+    assert paths.count(DETAILS_PATH) == 1  # refetched once, not in a loop
+
+
+async def test_no_stored_reference_fetches_details_first() -> None:  # A-33
+    c, paths = refresh_client(0)
+    _, used = await c.with_student_refresh(TOKEN, AUID, None, attendance(c))
+    assert (used.id, used.current_sem) == (2001, 5)
+    assert paths == [DETAILS_PATH, "/api/student/2001/attendance/5"]
+
+
+async def test_404_with_fresh_details_does_not_refetch_again() -> None:  # A-33, A-44
+    c, paths = refresh_client(1)
+    with pytest.raises(ErpStudentNotFound):
+        await c.with_student_refresh(TOKEN, AUID, None, attendance(c))
+    assert paths.count(DETAILS_PATH) == 1
+
+
+@pytest.mark.parametrize(("status", "expected"), [(401, ErpTokenRejected), (503, ErpUnavailable)])
+async def test_other_errors_pass_through_without_refetch(  # A-33
+    status: int, expected: type[ErpError]
+) -> None:
+    paths: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        paths.append(req.url.path)
+        return httpx.Response(status)
+
+    c = client(handler)
+    with pytest.raises(expected):
+        await c.with_student_refresh(TOKEN, AUID, STALE, attendance(c))
+    assert DETAILS_PATH not in paths
