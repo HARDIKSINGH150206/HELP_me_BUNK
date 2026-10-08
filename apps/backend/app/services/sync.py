@@ -61,6 +61,7 @@ log = structlog.get_logger()
 Month = tuple[int, int]  # (year, month)
 
 CLASS_HORIZON = timedelta(days=7)  # the ERP publishes classes about a week ahead
+PATTERN_WINDOW = timedelta(days=14)  # BR-08: calendar rows this recent are refreshed (A-48)
 MAX_SUBJECTS = 30  # SRS 6.3 rule 3
 MAX_TOTAL = 1000  # SRS 6.3 rule 2
 MAX_TOTAL_DROP = 5  # SRS 6.3 rule 4
@@ -448,8 +449,9 @@ async def _write(
 ) -> None:
     """ARCHITECTURE §8.2 step 7, inside the caller's transaction (SYNC-04).
 
-    Calendar entries and holidays from today (IST) on are replaced; earlier
-    days only gain rows that are missing (A-48).
+    Calendar entries from 14 days ago (the BR-08 pattern window) and holidays
+    from today (IST) are replaced; earlier days only gain rows that are
+    missing, so older history stays as it was stored (A-48).
     """
     synced_at = datetime.fromtimestamp(started, UTC)
     today = clock.today_ist(started)
@@ -508,7 +510,9 @@ async def _write(
     )
 
     await db.execute(
-        delete(CalendarEntry).where(CalendarEntry.user_id == user_id, CalendarEntry.day >= today)
+        delete(CalendarEntry).where(
+            CalendarEntry.user_id == user_id, CalendarEntry.day >= today - PATTERN_WINDOW
+        )
     )
     if data.classes:
         await db.execute(

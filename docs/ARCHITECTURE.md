@@ -386,7 +386,7 @@ sequenceDiagram
    The auid and ERP IDs are never logged.
 5. Parse into Pydantic models → `ERP_SCHEMA_CHANGED` on failure.
 6. Business validation (SRS 6.3) → `ERP_DATA_INVALID` on failure. A rule 4 failure updates `erp_links.anomaly_hash`/`anomaly_count` (the third identical one is accepted instead).
-7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries and holidays for days ≥ today (IST), and insert only missing rows for earlier days (A-48); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
+7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries from 14 days ago (the BR-08 pattern window) and holidays from today (IST), and insert only missing rows for earlier days (A-48); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
 8. After commit: compute statuses; for subjects whose status entered `BELOW` or `EDGE` since `alert_state`, enqueue an alert on the `default` queue (deferred to 07:00 IST during quiet hours, SRS BOT-20) and update `alert_state`.
 9. Record success or failure in the circuit breaker. Release the lock.
 

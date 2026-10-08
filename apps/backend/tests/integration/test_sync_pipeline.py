@@ -50,6 +50,7 @@ pytestmark = pytest.mark.integration
 
 FIXTURES = MOCK_ERP.parent / "fixtures"
 TODAY = date(2026, 10, 5)  # fake_clock
+WINDOW_START = date(2026, 9, 21)  # 14 days before TODAY (BR-08, A-48)
 
 
 @pytest.fixture
@@ -391,21 +392,24 @@ async def test_holiday_only_months_are_fetched_to_the_term_end(
     assert {e.day.month for e in await calendar(sessions, user_id)} == {9, 10}
 
 
-async def test_past_days_only_gain_missing_rows_and_today_on_is_replaced(
+async def test_the_pattern_window_is_refreshed_and_older_days_only_gain_missing_rows(
     ctx: dict[str, Any], sessions: async_sessionmaker[AsyncSession]
 ) -> None:  # A-48, SRS 6.3 rule 5
     user_id = await link_user(ctx, sessions)
     entries = sorted(await calendar(sessions, user_id), key=lambda e: (e.day, e.starts_at))
-    past = [e for e in entries if e.day < TODAY]
-    removed, edited = past[0], past[1]
+    frozen = [e for e in entries if e.day < WINDOW_START]
+    removed, edited = frozen[0], frozen[1]
+    recent = next(e for e in entries if WINDOW_START <= e.day < TODAY)
     async with sessions.begin() as db:
         await db.execute(delete(CalendarEntry).where(CalendarEntry.id == removed.id))
-        # A stored past row that the ERP now sends differently is kept as stored.
-        await db.execute(
-            update(CalendarEntry)
-            .where(CalendarEntry.id == edited.id)
-            .values(label="OLDCODE", subject_id=None)
-        )
+        # A row older than the window that the ERP now sends differently is kept;
+        # one inside the window is refreshed from the ERP.
+        for row in (edited, recent):
+            await db.execute(
+                update(CalendarEntry)
+                .where(CalendarEntry.id == row.id)
+                .values(label="OLDCODE", subject_id=None)
+            )
         # A future row the ERP no longer sends is removed.
         await db.execute(
             insert(CalendarEntry).values(
@@ -423,6 +427,8 @@ async def test_past_days_only_gain_missing_rows_and_today_on_is_replaced(
     after = {(e.day, e.erp_time_table_id): e for e in await calendar(sessions, user_id)}
     assert (removed.day, removed.erp_time_table_id) in after
     assert after[(edited.day, edited.erp_time_table_id)].label == "OLDCODE"
+    refreshed = after[(recent.day, recent.erp_time_table_id)]
+    assert (refreshed.label, refreshed.subject_id) == (recent.label, recent.subject_id)
     assert (date(2026, 10, 20), "999999") not in after
     assert set(after) == expected_classes("normal", ["2026-09", "2026-10"])
 
