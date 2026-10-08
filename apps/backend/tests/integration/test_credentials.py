@@ -16,6 +16,7 @@ import pytest
 from redis.asyncio import Redis
 
 from app.core.config import CredentialMode, get_worker_erp_settings
+from app.core.erp_token import has_token
 from app.core.logging import configure_logging
 from app.core.sealing import seal
 from app.erp.client import ErpClient, make_http_client, user_agent
@@ -162,7 +163,7 @@ async def test_link_with_wrong_password_caches_nothing(
     user_id = uuid.uuid4()
     with pytest.raises(ErpAuthInvalid):
         await creds.link(user_id, USERNAME, seal(TEST_SEAL_PUBLIC_KEY, "wrong-sentinel"))
-    assert not await TokenCache(redis, TTL_S).exists(user_id)
+    assert not await has_token(redis, user_id)
 
 
 async def test_token_only_without_cached_token_is_session_expired(
@@ -188,7 +189,7 @@ async def test_token_only_data_401_drops_token_and_expires_session(
     assert info.value.code == "ERP_SESSION_EXPIRED"
     assert info.value.__context__ is None
     assert (erp.logins, erp.data_calls) == (1, 1)  # no re-login, no retry
-    assert not await TokenCache(redis, TTL_S).exists(user_id)
+    assert not await has_token(redis, user_id)
 
 
 async def test_stored_cache_miss_logs_in_with_stored_secret(
@@ -201,7 +202,7 @@ async def test_stored_cache_miss_logs_in_with_stored_secret(
     )
     assert details.current_sem > 0
     assert (erp.logins, erp.data_calls) == (1, 1)
-    assert await TokenCache(redis, TTL_S).exists(user_id)
+    assert await has_token(redis, user_id)
 
 
 async def test_stored_data_401_relogs_in_once_then_succeeds(
@@ -232,7 +233,7 @@ async def test_stored_relogin_401_is_auth_invalid(
     with pytest.raises(ErpAuthInvalid):
         await creds.call(account(user_id, ciphertext), fetch(client))
     assert (erp.logins, erp.data_calls) == (2, 1)
-    assert not await TokenCache(redis, TTL_S).exists(user_id)
+    assert not await has_token(redis, user_id)
 
 
 async def test_stored_second_401_propagates_after_one_retry(
@@ -248,7 +249,7 @@ async def test_stored_second_401_propagates_after_one_retry(
         await creds.call(account(user_id, ciphertext), fetch(client))
     assert info.value.code == "ERP_SESSION_EXPIRED"
     assert (erp.logins, erp.data_calls) == (2, 2)
-    assert not await TokenCache(redis, TTL_S).exists(user_id)
+    assert not await has_token(redis, user_id)
 
 
 @pytest.mark.parametrize(

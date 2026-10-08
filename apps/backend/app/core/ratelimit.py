@@ -40,6 +40,8 @@ class Limit:
 LOGIN = Limit("login", 30, 60)
 REGISTER = Limit("register", 20, 3600)
 RESET_REQUEST = Limit("reset", 10, 3600)  # used by P3-04
+# Per account, sliding, shared by POST /erp/link and /erp/refresh (ERP-06, A-49).
+ERP_LINK = Limit("erp_link", 5, 3600)
 
 
 def rate_limited(retry_after_s: int) -> AppError:
@@ -66,6 +68,27 @@ async def hit(redis: Redis, limit: Limit, key: str) -> None:
         count, _ = await pipe.execute()
     if int(count) > limit.limit:
         raise rate_limited(math.ceil((window + 1) * limit.window_s - now))
+
+
+async def hit_sliding(redis: Redis, limit: Limit, key: str) -> None:
+    """Count one attempt in a sliding window; raise 429 RATE_LIMITED past the limit.
+
+    Attempt times live in the sorted set `rl:{scope}:{key}`. A refused attempt
+    is not counted, so the wait is until the oldest counted one leaves the window.
+    """
+    now = clock.now()
+    rkey = f"rl:{limit.scope}:{key}"
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.zremrangebyscore(rkey, "-inf", now - limit.window_s)
+        pipe.zrange(rkey, 0, 0, withscores=True)
+        pipe.zcard(rkey)
+        _, oldest, count = await pipe.execute()
+    if int(count) >= limit.limit:
+        raise rate_limited(math.ceil(float(oldest[0][1]) + limit.window_s - now))
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.zadd(rkey, {uuid.uuid4().hex: now})
+        pipe.expire(rkey, limit.window_s)
+        await pipe.execute()
 
 
 def pair_key(user_key: str, ip_key: str) -> str:

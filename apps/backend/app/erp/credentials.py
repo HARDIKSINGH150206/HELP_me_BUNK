@@ -9,7 +9,7 @@ Apart from the scheduler, this is the only code that differs by mode:
   cached token, or after a 401 on a data call, the worker opens it and logs in
   once more (ERP-11). A 401 on that login is `ERP_AUTH_INVALID` (ERP-10).
 
-The ERP token is cached in Redis under `erp:token:{user_id}` for
+The ERP token is cached in Redis under `erp:token:{user_id}` (`core.erp_token`) for
 `ERP_TOKEN_TTL_SECONDS` (SYNC-11; ARCHITECTURE §7). Nothing here logs a token,
 password, ciphertext, username or ERP id (CLAUDE.md hard rule 6), and this module
 has no database access: the job loads `ErpAccount` and stores what `link` returns.
@@ -26,6 +26,7 @@ import structlog
 from redis.asyncio import Redis
 
 from app.core.config import CredentialMode, WorkerErpSettings
+from app.core.erp_token import token_key
 from app.core.redis import as_str, reply
 from app.core.sealing import SealedSecretUnreadable, unseal
 from app.erp.client import ErpClient
@@ -50,7 +51,7 @@ class TokenCache:
 
     @staticmethod
     def key(user_id: uuid.UUID) -> str:
-        return f"erp:token:{user_id}"
+        return token_key(user_id)
 
     async def get(self, user_id: uuid.UUID) -> CachedToken | None:
         raw = await reply(self._redis.get(self.key(user_id)))
@@ -65,10 +66,6 @@ class TokenCache:
 
     async def drop(self, user_id: uuid.UUID) -> None:
         await reply(self._redis.delete(self.key(user_id)))
-
-    async def exists(self, user_id: uuid.UUID) -> bool:
-        """For the [token_only] 409 on `POST /sync` (ERP-08, P4-07)."""
-        return bool(await reply(self._redis.exists(self.key(user_id))))
 
 
 @dataclass(frozen=True)
