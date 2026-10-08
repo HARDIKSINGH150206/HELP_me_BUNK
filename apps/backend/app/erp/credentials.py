@@ -113,6 +113,10 @@ class CredentialProvider(ABC):
             return cached.token
         return await self._renew(account, reason="cache_miss")
 
+    async def drop_token(self, user_id: uuid.UUID) -> None:
+        """Forget the cached token, e.g. when a link fails after login (A-21)."""
+        await self._cache.drop(user_id)
+
     async def call[T](self, account: ErpAccount, fetch: Callable[[str], Awaitable[T]]) -> T:
         """Run an ERP data call with a token, handling a 401 on it (ERP-11).
 

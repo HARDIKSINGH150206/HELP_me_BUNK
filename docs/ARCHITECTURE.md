@@ -179,7 +179,9 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `erp/models.py` | Pydantic models of ERP responses (see [ERP-CONTRACT.md](ERP-CONTRACT.md)); `extra="ignore"`, required fields strict. |
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
 | `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers, used per job: `check()` before the first ERP call, `record(outcome)` after (A-45). |
-| `services/sync.py` | The integrity pipeline (section 8.2). |
+| `services/sync.py` | The integrity pipeline (section 8.2): `link` (first sync of a link or refresh), `sync`, `mark_invalid`. |
+| `services/sync_jobs.py` | `sync_jobs` status changes made by worker-erp: `start`, `requeue` (back to `queued` between retries), `finish` (A-47). |
+| `jobs/erp.py` | `link_erp` and `sync_user`: per-user lock, circuit check and record, SYNC-06 retries with jitter (A-47). |
 | `services/audit.py` | `Action` (every ACC-04 action) and `add()`, which stages an `audit_events` row in the caller's transaction (A-42). |
 | `bot/` | `TelegramClient` (thin HTTPX wrapper: `sendMessage`, `editMessageText`, `answerCallbackQuery`, `setWebhook`), Pydantic `Update` models for messages and callback queries, `parser.py` (SRS BOT-11), `handlers.py`, `templates.py`. |
 
@@ -372,7 +374,7 @@ sequenceDiagram
 
 ### 8.2 Sync (integrity pipeline)
 
-1. Acquire `lock:sync:{user_id}` (`SET NX EX 120`). If held, exit (the existing job will finish).
+1. Acquire `lock:sync:{user_id}` (120 s, value = job id). If it holds this job's id, take it over (Arq re-running a crashed attempt, SRS REL-04). If another job holds it, re-queue this job after the lock's remaining TTL without spending a retry; on the last Arq try, fail with `JOB_TIMEOUT` (A-47).
 2. Check the circuit. If open: fail with `CIRCUIT_OPEN`.
 3. Get a token from `CredentialProvider`. [token_only] none → `ERP_SESSION_EXPIRED`. [stored] none → unseal and log in.
 4. Use the stored `erp_student_id` and `semester_no`. Fetch student details by auid (ERP-CONTRACT §3.2) only if they are missing, a data call returned 404, or a new semester has begun (A-33). Then fetch the attendance summary and these calendar months concurrently (5 s connect, 20 s read timeouts). The ERP publishes classes about one week ahead, but holidays further ahead (ERP-CONTRACT §3.6):
@@ -428,7 +430,7 @@ If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only
 | ERP result | Error | Retry |
 | --- | --- | --- |
 | 2xx, valid | — | — |
-| 401 on login | `ERP_AUTH_INVALID` | No; link status → `invalid` |
+| 401 on login | `ERP_AUTH_INVALID` | No. [stored] background login: link status → `invalid`. Link or refresh the student started: that job fails only, link unchanged (SRS ERP-10, A-47) |
 | 401 on data call (`ErpTokenRejected`) | Drop cached token. [stored] Log in once more; a 401 on that login → `ERP_AUTH_INVALID`. [token_only] `ERP_SESSION_EXPIRED`; link stays `active` (SRS ERP-11) | [stored] one re-login; [token_only] no |
 | 403 | `ERP_FORBIDDEN` | No; admin alert |
 | 429 | `ERP_RATE_LIMITED` | Yes (link jobs: once, after 30 s), counts toward circuit |

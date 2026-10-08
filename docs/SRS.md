@@ -90,8 +90,11 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: delete the token in Redis; `POST /sync` returns 409 `ERP_SESSION_EXPIRED` and no `sync_jobs` row is created; with the mock ERP set to expire the token mid-sync, the job ends with `ERP_SESSION_EXPIRED`; refresh then succeeds.
 - **ERP-09** (must) Unlinking deletes the `erp_links` row, the cached token, subjects, attendance, snapshots, calendar and holiday rows for that user.
   Verify: all rows gone after `DELETE /erp/link`.
-- **ERP-10** (must) A 401 on ERP **login** ends the job with `ERP_AUTH_INVALID`. If the user already has a link, it sets `erp_links.status = invalid`, stops scheduled syncs, and tells the student to re-link (web banner + Telegram message if linked).
-  Verify: mock ERP login 401 during a [stored] sync → status `invalid`; the scheduler enqueues nothing for that user.
+- **ERP-10** (must) A 401 on ERP **login** ends the job with `ERP_AUTH_INVALID`.
+  - **Link or refresh the student started** (`POST /erp/link`, `POST /erp/refresh`): only that job fails. `erp_links` (status, stored ciphertext, student reference) and any cached ERP token are left unchanged, so the student can try again. ERP-06 limits guessing.
+  - **Background login** ([stored] sync): if the user has a link, it sets `erp_links.status = invalid`, stops scheduled syncs, and tells the student to re-link (web banner + Telegram message if linked). See A-47.
+
+  Verify: mock ERP login 401 during a [stored] sync → status `invalid`; the scheduler enqueues nothing for that user. A refresh or re-link with a wrong password → job `ERP_AUTH_INVALID`, `erp_links` and the cached token unchanged, and a retry with the right password succeeds.
 - **ERP-11** (must) A 401 on an ERP **data** call drops the cached token. [stored] The worker logs in once more and retries the call; if that login returns 401, ERP-10 applies. [token_only] The job ends with `ERP_SESSION_EXPIRED` and the link stays `active`.
   Verify: mock ERP data call 401 → [stored] one re-login, then success; [token_only] job error `ERP_SESSION_EXPIRED` and `erp_links.status` still `active`.
 
