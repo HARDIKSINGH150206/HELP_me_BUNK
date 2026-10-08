@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import ApiSettings, get_settings
+from app.core.config import ApiSettings, WorkerErpSettings, get_settings, get_worker_erp_settings
 
 
 def test_valid_settings_load() -> None:  # SEC-01
@@ -77,13 +77,56 @@ def test_invalid_enum_values_fail(monkeypatch: pytest.MonkeyPatch) -> None:  # S
         get_settings()
 
 
-def test_api_settings_have_no_erp_private_key_or_url() -> None:  # rule 4, SEC-05
+def test_api_settings_have_no_erp_private_key_or_url() -> None:  # ERP-07, rule 4, SEC-05
     fields = set(ApiSettings.model_fields)
     assert "ERP_SEAL_PRIVATE_KEY" not in fields
     assert "ERP_AUTH_URL" not in fields
     assert "ERP_API_URL" not in fields
 
 
-def test_api_ignores_private_key_in_environment(monkeypatch: pytest.MonkeyPatch) -> None:  # rule 4
+def test_api_ignores_private_key_in_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # ERP-07, rule 4
     monkeypatch.setenv("ERP_SEAL_PRIVATE_KEY", "test-private")
     assert not hasattr(get_settings(), "ERP_SEAL_PRIVATE_KEY")
+
+
+def test_api_rejects_malformed_public_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # SEC-01, SEC-05
+    monkeypatch.setenv("ERP_SEAL_PUBLIC_KEY", "not-a-key-value")
+    with pytest.raises(ValidationError) as exc:
+        get_settings()
+    assert "ERP_SEAL_PUBLIC_KEY" in str(exc.value)
+    assert "not-a-key-value" not in str(exc.value)
+
+
+def test_worker_erp_settings_load() -> None:  # SEC-05, SYNC-11
+    settings = get_worker_erp_settings()
+    assert settings.ERP_CREDENTIAL_MODE == "token_only"
+    assert settings.ERP_TOKEN_TTL_SECONDS == 3300
+    assert settings.ERP_MAX_CONCURRENCY == 5
+
+
+def test_worker_erp_settings_have_no_public_key() -> None:  # SEC-05
+    assert "ERP_SEAL_PUBLIC_KEY" not in WorkerErpSettings.model_fields
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("ERP_SEAL_PRIVATE_KEY", "change-me"),
+        ("ERP_SEAL_PRIVATE_KEY", "not-a-key-value"),
+        ("ERP_AUTH_URL", "change-me"),
+        ("ERP_TOKEN_TTL_SECONDS", "0"),
+        ("ERP_TOKEN_TTL_SECONDS", "change-me"),
+        ("ERP_CREDENTIAL_MODE", "maybe"),
+    ],
+)
+def test_worker_erp_settings_reject_bad_values(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:  # SEC-01
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError) as exc:
+        get_worker_erp_settings()
+    assert name in str(exc.value)

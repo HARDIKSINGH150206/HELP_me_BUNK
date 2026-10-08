@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from nacl.public import PrivateKey
 
-from app.core.config import ApiSettings
+from app.core.config import ApiSettings, WorkerErpSettings
 from scripts.env_dev import FAKE_TELEGRAM_BOT_TOKEN, run
 from scripts.keys import generate_key_pair
 
@@ -31,6 +31,7 @@ def test_creates_env_that_the_api_accepts(
     assert values["APP_ENV"] == "dev"
     assert values["APP_ORIGIN"] == "http://localhost:5173"
     assert values["ERP_CREDENTIAL_MODE"] == "token_only"
+    assert values["ERP_TOKEN_TTL_SECONDS"] == "3300"  # provisional until P1-06
     assert values["TELEGRAM_BOT_TOKEN"] == FAKE_TELEGRAM_BOT_TOKEN
     assert values["SENTRY_DSN_API"] == ""
     assert stat.S_IMODE(env.stat().st_mode) == 0o600
@@ -42,6 +43,14 @@ def test_creates_env_that_the_api_accepts(
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@postgres:5432/db")
     monkeypatch.setenv("REDIS_URL", "redis://redis:6379/0")
     ApiSettings()
+
+    # And what it hands worker-erp; compose fixes the ERP URLs to the mock.
+    for name in WorkerErpSettings.model_fields.keys() - ApiSettings.model_fields.keys():
+        if name in values:
+            monkeypatch.setenv(name, values[name])
+    monkeypatch.setenv("ERP_AUTH_URL", "http://mock-erp:8100")
+    monkeypatch.setenv("ERP_API_URL", "http://mock-erp:8100")
+    WorkerErpSettings()
 
 
 def test_never_overwrites_a_value_already_set(tmp_path: Path) -> None:  # SEC-01

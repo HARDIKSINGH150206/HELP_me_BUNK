@@ -318,7 +318,7 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 | --- | --- | --- |
 | `session:{sid}` | user_id, timestamps | 7 days idle, 30 days absolute |
 | `user_sessions:{user_id}` | set of sids (for logout-everywhere) | 30 days |
-| `erp:token:{user_id}` | ERP bearer token + ERP user id | `ERP_TOKEN_TTL_SECONDS` |
+| `erp:token:{user_id}` | JSON `{token, erp_user_id}`: ERP bearer token + ERP user id (A-46) | `ERP_TOKEN_TTL_SECONDS` |
 | `lock:sync:{user_id}` | job id | 120 s |
 | `cooldown:sync:{user_id}` | 1 | 600 s |
 | `circuit:erp` | hash: `opened_at`, `probe_until` (half-open probe lease, 120 s); times compared in code (A-38) | — |
@@ -452,13 +452,13 @@ If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only
 | When the ERP token expires | Student re-enters password on the web | Worker logs in again |
 | Breach impact if Postgres leaks | No ERP passwords | Ciphertexts, useless without the worker key |
 
-The mode is one setting, `ERP_CREDENTIAL_MODE`. Code paths differ only in `erp/credentials.py` and the scheduler.
+The mode is one setting, `ERP_CREDENTIAL_MODE`. Code paths differ only in `erp/credentials.py` and the scheduler. `CredentialProvider` (`TokenOnlyCredentials` or `StoredCredentials`, chosen by `make_credential_provider`) has three methods. `link` opens the sealed password, logs in and caches the token. `token` returns the cached token or renews it. `call` runs a data call and handles a 401 on it (SRS ERP-11, A-46). Jobs load `ErpAccount` from `erp_links`; the provider has no database access.
 
 ### Sealed boxes
 
 - A Curve25519 key pair is generated once per environment (`make keys`, PyNaCl). Both keys are stored as base64 of the raw 32 bytes. `make env-dev` generates one for local dev.
 - `ERP_SEAL_PUBLIC_KEY` is given to `api`. `ERP_SEAL_PRIVATE_KEY` is given only to `worker-erp`.
-- The API encrypts `erp_password` with `nacl.public.SealedBox(public_key)`. The plaintext lives only in the request handler's memory and is never logged.
+- The API encrypts `erp_password` with `nacl.public.SealedBox(public_key)` (`core/sealing.py`). The plaintext lives only in the request handler's memory and is never logged.
 - Key rotation: generate a new pair; [stored] users must re-enter their ERP password (old ciphertexts are deleted).
 
 ### Secrets inventory

@@ -2,8 +2,8 @@
 
 Each process gets only the settings it needs. The API settings have no ERP
 private key and no ERP base URL: the api process never decrypts ERP passwords
-and never calls the ERP (CLAUDE.md hard rule 4). Worker settings are added with
-the workers; worker-bot has only its email settings until P6-01.
+and never calls the ERP (CLAUDE.md hard rule 4). Only worker-erp gets the
+private key and the ERP URLs; worker-bot has only its email settings until P6-01.
 
 A required value that is missing, empty or a placeholder stops the process at
 startup (SRS SEC-01). Error messages name the variable, never its value.
@@ -12,10 +12,11 @@ startup (SRS SEC-01). Error messages name the variable, never its value.
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.mail import parse_smtp_url
+from app.core.sealing import decode_key
 
 PLACEHOLDERS = frozenset({"change-me", "changeme", "placeholder", "todo", "xxx"})
 
@@ -28,6 +29,16 @@ def _not_placeholder(value: str) -> str:
 
 
 Required = Annotated[str, AfterValidator(_not_placeholder)]
+
+
+def _seal_key(value: str) -> str:
+    decode_key(value)
+    return value
+
+
+# base64 of a raw 32-byte Curve25519 key (`make keys`, ARCHITECTURE §10).
+SealKey = Annotated[Required, AfterValidator(_seal_key)]
+CredentialMode = Literal["token_only", "stored"]  # decision D-01
 
 
 class DatabaseSettings(BaseSettings):
@@ -80,10 +91,23 @@ class ApiSettings(CommonSettings):
     APP_ORIGIN: Required
     SESSION_SECRET: Annotated[Required, Field(min_length=32)]
     AUDIT_IP_SALT: Required
-    ERP_SEAL_PUBLIC_KEY: Required
+    ERP_SEAL_PUBLIC_KEY: SealKey
     TELEGRAM_BOT_TOKEN: Required
     TELEGRAM_WEBHOOK_SECRET: Required
-    ERP_CREDENTIAL_MODE: Literal["token_only", "stored"]
+    ERP_CREDENTIAL_MODE: CredentialMode
+
+
+class WorkerErpSettings(CommonSettings):
+    """Settings for worker-erp: the only process with the private key and the ERP URLs
+    (hard rule 4). No public key: the worker never seals."""
+
+    APP_ORIGIN: Required  # contact URL in the ERP User-Agent (A-45)
+    ERP_SEAL_PRIVATE_KEY: SealKey
+    ERP_AUTH_URL: Required
+    ERP_API_URL: Required
+    ERP_CREDENTIAL_MODE: CredentialMode
+    ERP_TOKEN_TTL_SECONDS: PositiveInt  # measured lifetime minus 5 minutes (SYNC-11, P1-06)
+    ERP_MAX_CONCURRENCY: PositiveInt = 5
 
 
 class WorkerBotSettings(CommonSettings):
@@ -103,3 +127,8 @@ class WorkerBotSettings(CommonSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> ApiSettings:
     return ApiSettings()  # values come from the environment
+
+
+@lru_cache(maxsize=1)
+def get_worker_erp_settings() -> WorkerErpSettings:
+    return WorkerErpSettings()
