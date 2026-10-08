@@ -16,6 +16,7 @@ from app.attendance.rules import (
     Status,
     can_skip_now,
     display_tenths,
+    enters_alert,
     must_attend,
     overall_tenths,
     passes,
@@ -277,3 +278,22 @@ def test_property_against_simulation(target: int) -> None:  # BR-02..BR-06, BR-0
                 assert sim.display_tenths == (None if t + k == 0 else ref_tenths(p, t + k))
                 assert sim.must_attend == ref_must_attend(p, t + k, target)
                 assert sim.recovery_possible is (sim.must_attend <= 3)
+
+
+@pytest.mark.parametrize(
+    ("previous", "current", "alert"),
+    [
+        (Status.OK, Status.BELOW, True),
+        (Status.OK, Status.EDGE, True),
+        (Status.EDGE, Status.BELOW, True),
+        (Status.BELOW, Status.EDGE, True),
+        (Status.NO_CLASSES, Status.BELOW, True),
+        (Status.BELOW, Status.BELOW, False),
+        (Status.EDGE, Status.EDGE, False),
+        (Status.BELOW, Status.OK, False),
+        (Status.OK, Status.NO_CLASSES, False),
+        (Status.OK, Status.OK, False),
+    ],
+)
+def test_enters_alert(previous: Status, current: Status, alert: bool) -> None:  # BOT-15
+    assert enters_alert(previous, current) is alert

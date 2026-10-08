@@ -377,14 +377,16 @@ sequenceDiagram
 1. Acquire `lock:sync:{user_id}` (120 s, value = job id). If it holds this job's id, take it over (Arq re-running a crashed attempt, SRS REL-04). If another job holds it, re-queue this job after the lock's remaining TTL without spending a retry; on the last Arq try, fail with `JOB_TIMEOUT` (A-47).
 2. Check the circuit. If open: fail with `CIRCUIT_OPEN`.
 3. Get a token from `CredentialProvider`. [token_only] none → `ERP_SESSION_EXPIRED`. [stored] none → unseal and log in.
-4. Use the stored `erp_student_id` and `semester_no`. Fetch student details by auid (ERP-CONTRACT §3.2) only if they are missing, a data call returned 404, or a new semester has begun (A-33). Then fetch the attendance summary and these calendar months concurrently (5 s connect, 20 s read timeouts). The ERP publishes classes about one week ahead, but holidays further ahead (ERP-CONTRACT §3.6):
+4. Use the stored `erp_student_id` and `semester_no`. Fetch student details by auid (ERP-CONTRACT §3.2) only if they are missing, a data call returned 404, or a new semester has begun (A-33). Then fetch the attendance summary, then these calendar months one at a time (5 s connect, 20 s read timeouts; A-48). The ERP publishes classes about one week ahead, but holidays further ahead (ERP-CONTRACT §3.6):
    - **For classes and holidays:** the previous month (pattern history), the current month, and the next month whenever the next 7 days cross into it.
    - **For holidays only:** every later month up to the current term's `ends_on`, or none if there is no current term. Class entries in these months are ignored.
+
+   The months use the student reference the attendance call returned (A-48).
 
    The auid and ERP IDs are never logged.
 5. Parse into Pydantic models → `ERP_SCHEMA_CHANGED` on failure.
 6. Business validation (SRS 6.3) → `ERP_DATA_INVALID` on failure. A rule 4 failure updates `erp_links.anomaly_hash`/`anomaly_count` (the third identical one is accepted instead).
-7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries and holidays for days ≥ today (IST); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
+7. One transaction: upsert subjects, attendance and semester and delete stale ones; delete and re-insert calendar entries from 14 days ago (the BR-08 pattern window) and holidays from today (IST), and insert only missing rows for earlier days (A-48); write today's snapshot; reset the anomaly columns; set `erp_links.last_ok_at`, `sync_jobs.status`.
 8. After commit: compute statuses; for subjects whose status entered `BELOW` or `EDGE` since `alert_state`, enqueue an alert on the `default` queue (deferred to 07:00 IST during quiet hours, SRS BOT-20) and update `alert_state`.
 9. Record success or failure in the circuit breaker. Release the lock.
 
