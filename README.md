@@ -54,7 +54,7 @@ For local dev, run:
 make env-dev && make dev
 ```
 
-`make env-dev` creates `.env` from `.env.example` if it is missing, then fills only empty or `change-me` values with working local ones: random secrets, a real sealed-box key pair, a fake Telegram bot token, `APP_ORIGIN=http://localhost:5173`, `ERP_CREDENTIAL_MODE=token_only` and the `POSTGRES_*` values. It never changes a value you have set and prints variable names only, never values. Keep `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to letters, digits and `. _ ~ -`, because compose puts them into the database URL unencoded; `make env-dev` warns if they are not.
+`make env-dev` creates `.env` from `.env.example` if it is missing, then fills only empty or `change-me` values with working local ones: random secrets, a real sealed-box key pair, a fake Telegram bot token, `APP_ORIGIN=http://localhost:5173`, `ERP_CREDENTIAL_MODE=token_only`, a provisional `ERP_TOKEN_TTL_SECONDS=3300` (until P1-06) and the `POSTGRES_*` values. It never changes a value you have set and prints variable names only, never values. Keep `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to letters, digits and `. _ ~ -`, because compose puts them into the database URL unencoded; `make env-dev` warns if they are not.
 
 Web: `cd apps/web && pnpm install`, then `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm typecheck` or `pnpm build`. With the api running, `pnpm gen:api` regenerates `src/api/schema.d.ts` from its OpenAPI schema. After `pnpm build`, `pnpm size` checks the first-load JS budget (200 KB gzipped, SRS PERF-05).
 

@@ -26,6 +26,9 @@ FILLERS: dict[str, Callable[[], str]] = {
     "APP_ENV": lambda: "dev",
     "APP_ORIGIN": lambda: "http://localhost:5173",
     "ERP_CREDENTIAL_MODE": lambda: "token_only",
+    # The mock ERP's default token lifetime (3600 s) minus 5 minutes. Provisional
+    # until P1-06 measures the real ERP's.
+    "ERP_TOKEN_TTL_SECONDS": lambda: "3300",
     "SESSION_SECRET": lambda: secrets.token_urlsafe(48),
     "AUDIT_IP_SALT": lambda: secrets.token_urlsafe(32),
     "TELEGRAM_WEBHOOK_SECRET": lambda: secrets.token_urlsafe(32),

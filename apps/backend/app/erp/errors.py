@@ -70,9 +70,16 @@ class ErpUnexpectedStatus(ErpHttpError):
 
 
 class ErpTokenRejected(ErpHttpError):
-    """401 on a data call. Credentials handling (P4-04) drops the token and, in
-    [stored] mode, logs in once more (ERP-11). Uncaught, it ends the job as
-    ERP_SESSION_EXPIRED."""
+    """401 on a data call. `credentials.CredentialProvider.call` drops the token
+    and, in [stored] mode, logs in once more (ERP-11). Uncaught, it ends the job
+    as ERP_SESSION_EXPIRED."""
+
+    code = "ERP_SESSION_EXPIRED"
+
+
+class ErpSessionExpired(ErpError):
+    """No usable ERP credential: [token_only] no cached token (ERP-08); [stored]
+    no readable ciphertext (A-46). The student re-enters the ERP password."""
 
     code = "ERP_SESSION_EXPIRED"
 
