@@ -104,6 +104,12 @@ class ErpStudentNotFound(ErpHttpError):
     code = "ERP_SCHEMA_CHANGED"
 
 
+class ErpAccountInUse(ErpError):
+    """The ERP account is already linked to another app account (ERP-05)."""
+
+    code = "ERP_ACCOUNT_IN_USE"
+
+
 class CircuitOpen(ErpError):
     """The ERP circuit is open; jobs fail fast (SYNC-08)."""
 

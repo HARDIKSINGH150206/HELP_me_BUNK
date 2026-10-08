@@ -138,13 +138,13 @@ services:
 
   worker-erp:
     <<: *backend
-    profiles: [later]  # P4-05 removes this line
     depends_on:
       <<: *backend-deps
       mock-erp:
         condition: service_healthy
     environment:
       <<: *common-env
+      APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN in .env}  # ERP User-Agent contact (A-45)
       ERP_SEAL_PRIVATE_KEY: ${ERP_SEAL_PRIVATE_KEY:-}
       # Fixed to the mock in dev, never read from .env (CLAUDE.md hard rule 2).
       ERP_AUTH_URL: http://mock-erp:8100
