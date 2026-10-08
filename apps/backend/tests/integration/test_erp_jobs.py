@@ -5,15 +5,13 @@ its admin API injecting faults. Nothing here calls a real ERP or the network
 (CLAUDE.md hard rule 2).
 """
 
-import importlib.util
 import json
 import logging
 import logging.config
 import os
 import uuid
 from collections import Counter
-from collections.abc import AsyncIterator, Iterator
-from pathlib import Path
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -24,94 +22,29 @@ from arq.logs import default_log_config
 from arq.worker import Worker
 from fastapi import FastAPI
 from redis.asyncio import Redis
-from sqlalchemy import delete, insert, select
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy import insert, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.config import CredentialMode, get_worker_erp_settings
+from app.core.config import CredentialMode
 from app.core.logging import configure_logging
 from app.core.queue import ERP_QUEUE
 from app.core.sealing import seal
 from app.db.models import AuditEvent, ErpLink, SyncJob, User
 from app.erp.circuit import FAILURE_THRESHOLD, CircuitBreaker
-from app.erp.client import ErpClient, make_http_client, user_agent
-from app.erp.credentials import TokenCache, make_credential_provider
+from app.erp.credentials import TokenCache
 from app.erp.errors import ErpUnavailable
 from app.jobs import erp as jobs
 from app.services import sync
 from tests.conftest import TEST_SEAL_PUBLIC_KEY
+from tests.integration.conftest import FakeClock
+from tests.integration.erp_support import make_ctx
 
 pytestmark = pytest.mark.integration
 
-MOCK_ERP = Path(__file__).resolve().parents[4] / "tools" / "mock-erp" / "main.py"
 MOCK_PASSWORD = "mock-password"  # the mock's fixed, fake password (A-44)
 USERNAME = "test0001"  # also the auid (ERP-CONTRACT §2)
 ERP_USER_ID = "101"  # the mock's synthetic login fixture
 TTL_S = 3300
-
-
-def _load_mock_erp() -> Any:
-    spec = importlib.util.spec_from_file_location("mock_erp_main", MOCK_ERP)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-mock_erp = _load_mock_erp()
-
-
-@pytest.fixture
-def erp_app() -> FastAPI:
-    app: FastAPI = mock_erp.create_app()
-    return app
-
-
-@pytest.fixture
-async def admin(erp_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    transport = httpx.ASGITransport(app=erp_app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://mock-erp") as client:
-        yield client
-
-
-@pytest.fixture
-async def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-    # erp_user_id is unique and the mock gives every login the same one.
-    async with engine.begin() as conn:
-        await conn.execute(delete(ErpLink))
-    return async_sessionmaker(engine, expire_on_commit=False)
-
-
-def make_ctx(
-    mode: CredentialMode,
-    sessions: async_sessionmaker[AsyncSession],
-    redis: Redis,
-    erp_app: FastAPI,
-    monkeypatch: pytest.MonkeyPatch,
-) -> dict[str, Any]:
-    monkeypatch.setenv("ERP_CREDENTIAL_MODE", mode)
-    get_worker_erp_settings.cache_clear()
-    http = make_http_client(
-        user_agent("https://app.example"), transport=httpx.ASGITransport(app=erp_app)
-    )
-    client = ErpClient(http, "http://mock-erp", "http://mock-erp")
-    return {
-        "sessions": sessions,
-        "app_redis": redis,
-        "client": client,
-        "creds": make_credential_provider(get_worker_erp_settings(), redis, client),
-        "circuit": CircuitBreaker(redis),
-        "job_try": 1,
-    }
-
-
-@pytest.fixture
-def ctx(
-    sessions: async_sessionmaker[AsyncSession],
-    redis: Redis,
-    erp_app: FastAPI,
-    monkeypatch: pytest.MonkeyPatch,
-) -> dict[str, Any]:
-    return make_ctx("token_only", sessions, redis, erp_app, monkeypatch)
 
 
 async def new_user(sessions: async_sessionmaker[AsyncSession]) -> uuid.UUID:
@@ -377,6 +310,7 @@ async def test_sync_uses_the_cached_token_and_stored_reference(
     ctx: dict[str, Any],
     sessions: async_sessionmaker[AsyncSession],
     admin: httpx.AsyncClient,
+    fake_clock: FakeClock,
 ) -> None:  # SYNC-11, A-33
     user_id = await linked_user(ctx, sessions)
     before = await stats(admin)
@@ -385,7 +319,8 @@ async def test_sync_uses_the_cached_token_and_stored_reference(
 
     assert (await job(sessions, job_id)).status == "succeeded"
     after = await stats(admin)
-    assert ok_calls(after) - ok_calls(before) == {"attendance": 1}
+    # No login, no student details; 5 Oct with no term: September and October (A-36).
+    assert ok_calls(after) - ok_calls(before) == {"attendance": 1, "calendar_month": 2}
 
 
 async def test_sync_retries_outages_at_30s_2min_10min(

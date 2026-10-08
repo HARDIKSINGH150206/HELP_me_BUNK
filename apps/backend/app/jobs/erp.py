@@ -48,6 +48,8 @@ JITTER = 0.2
 # Arq tries per job: 4 sync attempts (SYNC-06), up to 5 waits for another
 # job's lock, and one re-run after a worker crash.
 MAX_TRIES = 10
+# ERP answers the sync refused to store (SYNC-05).
+REJECTED_CODES = frozenset({"ERP_SCHEMA_CHANGED", "ERP_DATA_INVALID"})
 
 # Take the lock if it is free or already ours (a crashed attempt of this job).
 _ACQUIRE = """
@@ -116,10 +118,10 @@ async def link_erp(
 
 
 async def sync_user(ctx: dict[str, Any], job_id: str, user_id: str) -> None:
-    """Sync a linked user (SYNC-04, seam only until P4-06).
+    """Sync a linked user (SYNC-04, SYNC-05).
 
     A 401 here can only come from a [stored] background login, so it marks the
-    link `invalid` (ERP-10).
+    link `invalid` (ERP-10). The alert transitions it returns are sent from P6-05.
     """
     uid = uuid.UUID(user_id)
 
@@ -217,3 +219,6 @@ async def _attempt(
         await sync.mark_invalid(sessions, user_id)  # ERP-10: background login only
     await sync_jobs.finish(sessions, job_id, error.code)
     log.info("erp_job_failed", kind=job.kind, code=error.code)
+    if error.code in REJECTED_CODES:
+        # SYNC-05: the admin is alerted on this event once P8-03 wires alerts.
+        log.warning("erp_data_rejected", kind=job.kind, code=error.code)

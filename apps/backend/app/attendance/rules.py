@@ -142,6 +142,15 @@ def status(present: int, total: int, target: int = DEFAULT_TARGET) -> Status:
     return Status.OK
 
 
+def enters_alert(previous: Status, current: Status) -> bool:
+    """BOT-15: a status alert is due when the status moves into BELOW or EDGE.
+
+    `previous` is the last status alerted (`subjects.alert_state`). No repeat
+    while it stays there; leaving and re-entering alerts again. NO_CLASSES never alerts.
+    """
+    return current in (Status.BELOW, Status.EDGE) and current != previous
+
+
 def skips_left_semester(
     present: int, total: int, remaining: int, target: int = DEFAULT_TARGET
 ) -> int | Literal["CANNOT_RECOVER"]:

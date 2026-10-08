@@ -87,10 +87,16 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "erp/ is used only by services and jobs (the api process never builds the ERP client)"
+# The api process must never reach the ERP client (CLAUDE.md hard rule 4).
+# app.jobs and app.worker_erp run only in worker-erp, so they are not sources.
+name = "erp/ is imported only by services/sync.py, jobs/ and worker_erp"
 type = "forbidden"
-source_modules = ["app.main", "app.api", "app.bot", "app.db", "app.core", "app.attendance"]
+source_modules = [
+    "app.api", "app.main", "app.worker_bot", "app.bot", "app.db", "app.core", "app.attendance",
+    "app.services",
+]
 forbidden_modules = ["app.erp"]
+ignore_imports = ["app.services.sync -> app.erp.**"]
 
 [[tool.importlinter.contracts]]
 name = "Only worker-bot sends email (the api process never has SMTP settings)"
