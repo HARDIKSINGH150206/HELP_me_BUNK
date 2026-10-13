@@ -596,6 +596,7 @@ At 1,000 users the API is not the bottleneck: dashboard and bot reads are a few 
 - Unit tests: calculator (including the brute-force property test), parsers, bot parser, validators, rate limiter, circuit breaker.
 - Contract tests: parsers against every fixture in `tools/mock-erp/fixtures/`.
 - Integration tests: docker compose with Postgres, Redis, api, workers and mock ERP.
+  - `tests/integration/test_erp_failure_modes.py` is the M3 gate (P4-09). Every ERP failure mode runs end to end: `POST /sync` → Arq → a real worker → the mock ERP over real HTTP on 127.0.0.1. Each test then checks the job outcome, the retry count, the link status, and that stored data is unchanged. The modes: 401 expiry and refused password, 403, 429, 5xx, timeout, bad shape, bad data, open circuit, worker-erp killed with SIGKILL mid-sync, and 12 students against the 5-job limit.
 - E2E: Playwright against the integration stack.
 - Load: k6 scripts in `tools/load/` against staging + mock ERP. **The real ERP is never load-tested.**
 - `tools/erp-probe/` is not a test. It is run by hand by the owner with their own account to capture the ERP contract (P1-05), and records structure only.
