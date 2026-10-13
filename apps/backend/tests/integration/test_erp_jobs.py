@@ -26,6 +26,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import CredentialMode
+from app.core.erp_token import has_token
 from app.core.logging import configure_logging
 from app.core.queue import ERP_QUEUE
 from app.core.sealing import seal
@@ -147,7 +148,7 @@ async def test_link_stores_the_link_and_caches_the_token(
     assert (link.erp_username, link.erp_user_id, link.status) == (USERNAME, ERP_USER_ID, "active")
     assert link.erp_student_id and link.semester_no and link.last_ok_at
     assert (link.secret_ciphertext is not None) == (mode == "stored")
-    assert await TokenCache(redis, TTL_S).exists(user_id)
+    assert await has_token(redis, user_id)
     assert not await redis.exists(jobs.lock_key(user_id))  # released
 
     async with sessions() as db:
@@ -186,7 +187,7 @@ async def test_wrong_password_stores_nothing(
     row = await job(sessions, job_id)
     assert (row.status, row.error_code) == ("failed", "ERP_AUTH_INVALID")
     assert await erp_link(sessions, user_id) is None
-    assert not await TokenCache(redis, TTL_S).exists(user_id)
+    assert not await has_token(redis, user_id)
 
 
 async def audit_actions(
@@ -261,7 +262,7 @@ async def test_failed_first_sync_after_login_drops_the_new_token(
 
     assert (await job(sessions, job_id)).error_code == "ERP_FORBIDDEN"
     assert await erp_link(sessions, user_id) is None
-    assert not await TokenCache(redis, TTL_S).exists(user_id)
+    assert not await has_token(redis, user_id)
 
 
 async def test_erp_account_linked_once(
@@ -276,7 +277,7 @@ async def test_erp_account_linked_once(
     row = await job(sessions, job_id)
     assert (row.status, row.error_code) == ("failed", "ERP_ACCOUNT_IN_USE")
     assert await erp_link(sessions, second) is None
-    assert not await TokenCache(redis, TTL_S).exists(second)
+    assert not await has_token(redis, second)
 
 
 async def test_link_retries_an_outage_once_then_stores_nothing(
@@ -294,7 +295,7 @@ async def test_link_retries_an_outage_once_then_stores_nothing(
     assert 24 <= defer_s(info) <= 36  # 30 s ± 20%
     row = await job(sessions, job_id)
     assert (row.status, row.attempt) == ("queued", 1)
-    assert not await TokenCache(redis, TTL_S).exists(user_id)
+    assert not await has_token(redis, user_id)
 
     ctx["job_try"] = 2
     await run_link(ctx, user_id, job_id)  # no second retry

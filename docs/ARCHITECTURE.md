@@ -170,7 +170,7 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | --- | --- |
 | `core/config.py` | `Settings` (pydantic-settings). Fails at startup if a required value is missing or a placeholder. Separate subsets per process: the API settings have no private key field. |
 | `core/sessions.py` | Redis-backed sessions: `session:{sid}` → `{user_id, created_at, last_seen}`; 7-day idle TTL refreshed on use, 30-day absolute cap. |
-| `core/ratelimit.py` | Fixed-window per-IP counters in Redis (`rl:{scope}:{key}:{window}`) with `Retry-After`; login lockout per (username, IP) pair plus an all-IP cap per username (`login_fail:*`, `login_lock:*`, `login_fail_user:*`, SRS AUTH-06). Keys use HMACs of the IP or username. |
+| `core/ratelimit.py` | Fixed-window per-IP counters in Redis (`rl:{scope}:{key}:{window}`) with `Retry-After`; a sliding per-account limit for ERP link attempts (`rl:erp_link:{user_id}`, ERP-06); login lockout per (username, IP) pair plus an all-IP cap per username (`login_fail:*`, `login_lock:*`, `login_fail_user:*`, SRS AUTH-06). Keys use HMACs of the IP or username. |
 | `core/errors.py` | `AppError(code, http_status, message, fields)` and one exception handler producing the SRS error shape. |
 | `core/logging.py` | structlog JSON logs with `request_id`/`job_id`; a redaction processor drops keys matching password, token, cookie, secret, authorization, erp_*. |
 | `attendance/rules.py` | `passes`, `display_tenths`, `status`, `can_skip_now`, `must_attend`, `skips_left_semester`, `simulate`, `today_marks`. Integer maths only (SRS BR-02…BR-12). |
@@ -180,7 +180,8 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
 | `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers, used per job: `check()` before the first ERP call, `record(outcome)` after (A-45). |
 | `services/sync.py` | The integrity pipeline (section 8.2): `link` (first sync of a link or refresh), `sync`, `mark_invalid`. |
-| `services/sync_jobs.py` | `sync_jobs` status changes made by worker-erp: `start`, `requeue` (back to `queued` between retries), `finish` (A-47). |
+| `services/sync_jobs.py` | `sync_jobs` status changes made by worker-erp: `start`, `requeue` (back to `queued` between retries), `finish` (A-47). api side: `request_sync` (dedup, [token_only] 409, cooldown), `get_job`, and the shared `lock_user`/`add_job`/`enqueue` (A-49). |
+| `services/erp_link.py` | api side of linking: `request_link`, `request_refresh` (seal, ERP-06 limit, dedup), `unlink` (ERP-09), `status` (A-49). |
 | `jobs/erp.py` | `link_erp` and `sync_user`: per-user lock, circuit check and record, SYNC-06 retries with jitter (A-47). |
 | `services/audit.py` | `Action` (every ACC-04 action) and `add()`, which stages an `audit_events` row in the caller's transaction (A-42). |
 | `bot/` | `TelegramClient` (thin HTTPX wrapper: `sendMessage`, `editMessageText`, `answerCallbackQuery`, `setWebhook`), Pydantic `Update` models for messages and callback queries, `parser.py` (SRS BOT-11), `handlers.py`, `templates.py`. |
