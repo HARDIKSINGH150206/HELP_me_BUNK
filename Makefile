@@ -16,7 +16,7 @@ env-dev: ## Create or complete .env for local dev (never overwrites a value you 
 
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
-dev: ## docker compose up (postgres, redis, api, worker-bot, worker-erp, mailpit, mock-erp, web; scheduler under profile "later")
+dev: ## docker compose up (postgres, redis, api, worker-bot, worker-erp, mailpit, mock-erp, web, scheduler)
 	$(COMPOSE) up
 
 dev-down: ## docker compose down (volumes kept; add -v by hand to drop them)

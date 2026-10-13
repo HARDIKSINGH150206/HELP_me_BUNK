@@ -173,7 +173,6 @@ services:
 
   scheduler:
     <<: *backend
-    profiles: [later]  # P4-08 removes this line
     environment:
       <<: *common-env
       ERP_CREDENTIAL_MODE: ${ERP_CREDENTIAL_MODE:-}

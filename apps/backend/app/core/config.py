@@ -124,6 +124,13 @@ class WorkerBotSettings(CommonSettings):
         return self
 
 
+class SchedulerSettings(CommonSettings):
+    """Settings for the scheduler: cron only, so no keys and no ERP URLs. The mode
+    decides whether scheduled syncs run at all (SYNC-09, SYNC-10; A-46)."""
+
+    ERP_CREDENTIAL_MODE: CredentialMode
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> ApiSettings:
     return ApiSettings()  # values come from the environment

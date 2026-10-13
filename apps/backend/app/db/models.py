@@ -227,7 +227,8 @@ class SyncJob(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('link','sync','refresh')", name="kind_values"),
         CheckConstraint(
-            "trigger IN ('manual','scheduled','bot','web_open','link')", name="trigger_values"
+            "trigger IN ('manual','scheduled','bot','web_open','bot_open','link')",
+            name="trigger_values",
         ),
         CheckConstraint(
             "status IN ('queued','running','succeeded','failed')", name="status_values"
