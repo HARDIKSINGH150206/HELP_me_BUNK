@@ -5,6 +5,7 @@ Each test names the SRS requirement whose verification it makes possible.
 
 import asyncio
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +55,11 @@ async def test_login(erp: httpx.AsyncClient) -> None:  # ERP-03
 async def test_wrong_password_is_401(erp: httpx.AsyncClient) -> None:  # ERP-05
     resp = await erp.post("/api/authenticate", json={"username": USER, "password": "wrong"})
     assert resp.status_code == 401
-    assert resp.json() == {"data": None, "status": 401, "success": False}
+    # The real ERP's shape (ERP-CONTRACT §3.1), not the data wrapper.
+    body = resp.json()
+    assert set(body) == {"details", "message", "timestamp"}
+    assert all(isinstance(value, str) for value in body.values())
+    datetime.fromisoformat(body["timestamp"])
 
 
 async def test_full_chain_serves_the_fixtures(erp: httpx.AsyncClient) -> None:  # ERP-03, SYNC-04

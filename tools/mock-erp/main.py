@@ -4,7 +4,8 @@ Serves the synthetic fixtures in `fixtures/` (P1-07) on the ERP-CONTRACT §3
 paths. Both ERP hosts (`ERP_AUTH_URL`, `ERP_API_URL`) point at this one app.
 Tests and scripts use this, never the real ERP (CLAUDE.md hard rule 2).
 
-ERP routes (every body is wrapped as `{data, status, success}`):
+ERP routes (every body is wrapped as `{data, status, success}`, except a wrong
+password: 401 `{details, message, timestamp}`, as the real ERP sends it):
 
     POST /api/authenticate                                          authenticate
     GET  /api/student/getStudentDetailsBasedOnAuidAndStrudentId     student_details
@@ -41,6 +42,7 @@ import time
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, fields
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -68,13 +70,27 @@ def wrap(data: Any, status: int = 200, success: bool = True) -> Json:
     return {"data": data, "status": status, "success": success}
 
 
-class ErpError(Exception):
-    """An ERP-style error response: the wrapper with `data: null`."""
+def login_rejected_body() -> Json:
+    """A wrong-password body in the shape the real ERP sends (ERP-CONTRACT §3.1):
+    three strings, `timestamp` in ISO 8601. The values are made up."""
+    now = datetime.now(UTC).isoformat(timespec="milliseconds")
+    return {
+        "details": "uri=/api/authenticate",
+        "message": "Mock ERP: wrong username or password",
+        "timestamp": now,
+    }
 
-    def __init__(self, status: int, headers: dict[str, str] | None = None) -> None:
+
+class ErpError(Exception):
+    """An ERP-style error response: the wrapper with `data: null`, or `body`."""
+
+    def __init__(
+        self, status: int, headers: dict[str, str] | None = None, body: Json | None = None
+    ) -> None:
         super().__init__(status)
         self.status = status
         self.headers = headers
+        self.body = body
 
 
 class Fault(BaseModel):
@@ -177,7 +193,7 @@ def create_app(fixtures_dir: Path = FIXTURES) -> FastAPI:
     @app.post("/api/authenticate", name="authenticate", dependencies=[Guard])
     async def authenticate(body: LoginIn) -> Json:
         if body.password != MOCK_PASSWORD:
-            raise ErpError(401)  # body shape not captured yet (ERP-CONTRACT §3.1)
+            raise ErpError(401, body=login_rejected_body())
         scenario = state.users.get(body.username, state.default_scenario)
         token = secrets.token_urlsafe(24)
         state.tokens[token] = Session(body.username, scenario, time.time())
@@ -283,9 +299,8 @@ def create_app(fixtures_dir: Path = FIXTURES) -> FastAPI:
     async def erp_error(_: Request, exc: Exception) -> Response:
         if not isinstance(exc, ErpError):
             raise exc
-        return JSONResponse(
-            wrap(None, exc.status, False), status_code=exc.status, headers=exc.headers
-        )
+        body = exc.body if exc.body is not None else wrap(None, exc.status, False)
+        return JSONResponse(body, status_code=exc.status, headers=exc.headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_: Request, exc: Exception) -> Response:

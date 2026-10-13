@@ -157,6 +157,20 @@ async def test_status_mapping(  # ARCHITECTURE §9, ERP-10, ERP-11, A-45
     assert getattr(info.value, "endpoint", None) == endpoint
 
 
+async def test_wrong_password_body_is_not_needed() -> None:  # ERP-10; ERP-CONTRACT §3.1
+    # The real ERP's 401 body: three strings, not the data wrapper (values made up).
+    body = json.dumps(
+        {
+            "details": "uri=/api/authenticate",
+            "message": "Mock ERP: wrong username or password",
+            "timestamp": "2026-10-05T04:00:00.000Z",
+        }
+    ).encode()
+    with pytest.raises(ErpAuthInvalid) as info:
+        await call(client(respond(401, body)), "login")
+    assert "wrong username" not in str(info.value)
+
+
 @pytest.mark.parametrize(
     ("expected", "code"),
     [
