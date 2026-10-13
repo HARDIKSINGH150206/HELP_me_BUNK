@@ -51,7 +51,7 @@ Request body: JSON `{ "username": "{erp username}", "password": "{erp password}"
 | `data.userId` | int | **Read**: stored as a string (`erp_links.erp_user_id`) |
 | `data.userName`, `data.role`, `data.roleId`, `data.userType`, `data.isImpersonation`, `data.adpStatus`, `data.book_chapter_approver_designation` | various | Not read |
 
-- Wrong credentials: status (expected 401) and body shape ☐ to capture with `tools/erp-probe`.
+- Wrong credentials: HTTP 401 with body `{ "details": string, "message": string, "timestamp": string (ISO 8601) }`. Unlike the success responses, it has no `{data, status, success}` wrapper. **None of it is read:** the client branches on the status code alone (`ERP_AUTH_INVALID`, ARCHITECTURE §9), and the body is never logged or stored. The mock sends made-up values in this shape.
 - Token lifetime: ☐ to measure with `tools/erp-probe --token-lifetime` (P1-06) → `ERP_TOKEN_TTL_SECONDS`.
 
 ### 3.2 Student details (by auid)
@@ -170,7 +170,7 @@ No ERP response contains semester start or end dates. They come from the college
 
 ## 4. Open questions
 
-1. Login: the wrong-credentials status and body (§3.1).
+1. ~~Login: the wrong-credentials status and body (§3.1).~~ Answered 13 Oct 2026: 401 `{details, message, timestamp}` (§3.1).
 2. Token lifetime (P1-06).
 3. **D-08:** does `is_university_course = 0` mean the subject is exempt from the 75% rule? Ask the college (P1-08). Until then, treat all subjects the same.
 4. Calendar month (§3.6):
@@ -218,7 +218,7 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 - **Faults:** `POST /__admin/config {"fault": {"kind": "status"|"slow", "status": 503, "delay_s": 2, "target": "all"|"auth"|"data"|<route>, "times": 3}}`. `times` limits the fault to the next N matching requests. A 429 carries `Retry-After: 30`. A changed shape is the `changed-shape` scenario; instant token expiry is `token_ttl_s: 0`. `POST /__admin/expire-tokens` ends every token (expiry mid-sync).
 - `GET /__admin/stats` gives requests per route and status, plus in-flight and max concurrent requests (SYNC-07, PERF-04). `POST /__admin/reset` restores the defaults.
 - A month with no fixture returns one empty list per day. A data call for another `student_id` or `semester` returns 404, and an `auid` other than the login username returns `data: []`.
-- **Not captured yet:** the wrong-credentials body (§3.1). The mock sends 401 `{"data": null, "status": 401, "success": false}`, so the client must branch on the status code only.
+- A wrong password gets 401 `{details, message, timestamp}` with made-up string values (§3.1). Every other error, including a data-call 401, is the wrapper with `data: null`, because those bodies are not captured; the client branches on the status code only.
 
 ## 6. Change log
 
@@ -230,3 +230,4 @@ Stored in `tools/mock-erp/fixtures/`, one folder per scenario, one JSON file per
 | 3 Oct 2026 | Calendar month shape, class/holiday classification and counting rule recorded; timetable-day not used; semester dates not available from the ERP | Owner, browser |
 | 3 Oct 2026 | Classes are published weekly (current week, sometimes next); future months contain holidays only (next three months: 0/5, 0/2, 0/0 class/holiday entries) | Probe run 3 (`--future-months 3`) |
 | 3 Oct 2026 | Field types for login, student details, attendance summary, courses and calendar month; calendar index = day − 1; holiday date from the day index; auid = login username | Probe run 2 |
+| 13 Oct 2026 | Wrong-credentials response recorded: 401 with body `{details, message, timestamp}` (strings, ISO timestamp), no data wrapper | Owner, browser network tab |
