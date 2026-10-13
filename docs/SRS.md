@@ -118,7 +118,7 @@ The system has four runtime parts: a web app (React SPA), an HTTP API (FastAPI),
   Verify: inject 10 failures; the 11th job makes no HTTP call; after 10 minutes (mocked) one probe call is made.
 - **SYNC-09** (must) [stored] Scheduled syncs run Monday–Saturday at slots 09:00, 11:00, 13:00, 15:00, 17:00, 19:00 IST, each user offset by a fixed jitter of 0–59 minutes derived from their user ID. Users inactive 7+ days sync once a day (19:00 slot); inactive 30+ days, never until they return.
   Verify: scheduler unit test with a fixed clock enqueues the expected users per slot.
-- **SYNC-10** (must) [token_only] No scheduled ERP syncs. Syncs run on link, on refresh, on manual request, and when the student opens the dashboard or uses the bot while the token is valid and data is older than 2 hours.
+- **SYNC-10** (must) [token_only] No scheduled ERP syncs. Syncs run on link, on refresh, on manual request, and when the student opens the dashboard or uses the bot while the token is valid and data is older than 2 hours (triggers `web_open` and `bot_open`; neither starts the SYNC-02 cooldown, and neither runs within 10 minutes of another sync; A-50).
   Verify: scheduler enqueues no `sync_user` jobs in token_only mode.
 - **SYNC-11** (must) The ERP token is cached in Redis and reused until expiry (TTL = measured lifetime − 5 minutes, configured by `ERP_TOKEN_TTL_SECONDS`).
   Verify: two syncs within the TTL produce one ERP login.

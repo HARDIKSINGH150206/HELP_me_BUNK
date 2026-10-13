@@ -1,7 +1,8 @@
 """Arq job queue for the api process (ARCHITECTURE §2: queues `erp`, `default`, `cron`).
 
 The api only enqueues. worker-bot consumes `default` (email now, bot work from P6-01);
-worker-erp consumes `erp` (P4-05).
+worker-erp consumes `erp` (P4-05). The scheduler runs only its cron jobs on `cron`,
+which enqueue onto the other two (P4-08).
 """
 
 from arq import create_pool
@@ -11,6 +12,7 @@ from app.core.config import get_settings
 
 DEFAULT_QUEUE = "arq:default"
 ERP_QUEUE = "arq:erp"
+CRON_QUEUE = "arq:cron"
 
 _pool: ArqRedis | None = None
 

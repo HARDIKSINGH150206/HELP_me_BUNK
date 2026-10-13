@@ -1,7 +1,13 @@
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import ApiSettings, WorkerErpSettings, get_settings, get_worker_erp_settings
+from app.core.config import (
+    ApiSettings,
+    SchedulerSettings,
+    WorkerErpSettings,
+    get_settings,
+    get_worker_erp_settings,
+)
 
 
 def test_valid_settings_load() -> None:  # SEC-01
@@ -130,3 +136,18 @@ def test_worker_erp_settings_reject_bad_values(
     with pytest.raises(ValidationError) as exc:
         get_worker_erp_settings()
     assert name in str(exc.value)
+
+
+def test_scheduler_settings_have_no_keys_or_erp_urls() -> None:  # SEC-05, rule 4; A-50
+    assert SchedulerSettings().ERP_CREDENTIAL_MODE == "token_only"
+    for name in ("ERP_SEAL_PRIVATE_KEY", "ERP_SEAL_PUBLIC_KEY", "ERP_AUTH_URL", "ERP_API_URL"):
+        assert name not in SchedulerSettings.model_fields
+
+
+@pytest.mark.parametrize("value", ["", "both"])
+def test_scheduler_rejects_a_missing_or_unknown_mode(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:  # SEC-01, SYNC-10
+    monkeypatch.setenv("ERP_CREDENTIAL_MODE", value)
+    with pytest.raises(ValidationError):
+        SchedulerSettings()

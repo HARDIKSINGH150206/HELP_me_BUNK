@@ -180,9 +180,12 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `erp/credentials.py` | `CredentialProvider`: gets a valid ERP token from Redis, or [stored] decrypts and logs in, or raises `ErpSessionExpired`. |
 | `erp/circuit.py` | Redis-backed circuit breaker shared by all ERP workers, used per job: `check()` before the first ERP call, `record(outcome)` after (A-45). |
 | `services/sync.py` | The integrity pipeline (section 8.2): `link` (first sync of a link or refresh), `sync`, `mark_invalid`. |
-| `services/sync_jobs.py` | `sync_jobs` status changes made by worker-erp: `start`, `requeue` (back to `queued` between retries), `finish` (A-47). api side: `request_sync` (dedup, [token_only] 409, cooldown), `get_job`, and the shared `lock_user`/`add_job`/`enqueue` (A-49). |
+| `services/sync_jobs.py` | `sync_jobs` status changes made by worker-erp: `start`, `requeue` (back to `queued` between retries), `finish` (A-47). api side: `request_sync` (dedup, [token_only] 409, cooldown), `get_job`, and the shared `lock_user`/`add_job`/`enqueue` (A-49). P4-08: `expire_stuck`, `enqueue_scheduled` (scheduler), `request_auto_sync` ([token_only] `web_open`/`bot_open`), and `try_enqueue`, which reports an enqueue failure instead of raising 503 (A-50). |
 | `services/erp_link.py` | api side of linking: `request_link`, `request_refresh` (seal, ERP-06 limit, dedup), `unlink` (ERP-09), `status` (A-49). |
 | `jobs/erp.py` | `link_erp` and `sync_user`: per-user lock, circuit check and record, SYNC-06 retries with jitter (A-47). |
+| `services/schedule.py` | Pure SYNC-09 slot maths: `jitter_minutes`, `slot_hours` (by last activity), `window`, `due` (A-50). |
+| `services/retention.py` | `cleanup`: the OPS-03 deletions and pending account deletions, in one transaction (A-50). |
+| `jobs/maintenance.py` | `expire_stuck_jobs` and `retention_cleanup`, run by worker-bot when the scheduler enqueues them (A-50). |
 | `services/audit.py` | `Action` (every ACC-04 action) and `add()`, which stages an `audit_events` row in the caller's transaction (A-42). |
 | `bot/` | `TelegramClient` (thin HTTPX wrapper: `sendMessage`, `editMessageText`, `answerCallbackQuery`, `setWebhook`), Pydantic `Update` models for messages and callback queries, `parser.py` (SRS BOT-11), `handlers.py`, `templates.py`. |
 
@@ -283,7 +286,7 @@ sync_jobs
   id uuid PK                              -- also the Arq job id
   user_id uuid NOT NULL FK users ON DELETE CASCADE
   kind text NOT NULL CHECK (kind IN ('link','sync','refresh'))
-  trigger text NOT NULL CHECK (trigger IN ('manual','scheduled','bot','web_open','link'))
+  trigger text NOT NULL CHECK (trigger IN ('manual','scheduled','bot','web_open','bot_open','link'))  -- bot_open: A-50
   status text NOT NULL CHECK (status IN ('queued','running','succeeded','failed'))
   attempt smallint NOT NULL DEFAULT 0
   error_code text
@@ -413,16 +416,18 @@ sequenceDiagram
   W->>T: sendMessage (text + inline keyboard)
 ```
 
-If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only mode), the bot worker enqueues a `sync_user` job on the `erp` queue and sends "Syncing… I'll message you when done." The ERP worker enqueues the follow-up message when the job finishes. [token_only] With no cached ERP token, no job is enqueued; the bot replies with the session-expired message (SRS ERP-08).
+If the reply needs fresh data (`/sync`, or data older than 2 hours in token_only mode, through `sync_jobs.request_auto_sync` with trigger `bot_open`, A-50), the bot worker enqueues a `sync_user` job on the `erp` queue and sends "Syncing… I'll message you when done." The ERP worker enqueues the follow-up message when the job finishes. [token_only] With no cached ERP token, no job is enqueued; the bot replies with the session-expired message (SRS ERP-08).
 
 ### 8.4 Scheduled work (scheduler process)
 
 | Cron | Job | Notes |
 | --- | --- | --- |
-| Every 5 min | `enqueue_scheduled_syncs` | [stored] only. Enqueues users whose jittered slot (SRS SYNC-09) falls in the last 5 minutes. |
+| Every 5 min | `enqueue_scheduled_syncs` | [stored] only. Enqueues users whose jittered slot (SRS SYNC-09) falls in the last 5 minutes, with a `sync_jobs` row (trigger `scheduled`). Skips `invalid` links, deleted users and users with an ERP job in progress (A-50). |
 | 07:30 IST daily | `send_briefings` | Users with `briefing_on` and classes today; fans out to `default` queue. |
-| 03:00 IST daily | `retention_cleanup` | SRS OPS-03. |
-| Every 1 min | `expire_stuck_jobs` | `running` for > 5 min → `failed` with `JOB_TIMEOUT`. |
+| 03:00 IST daily | `retention_cleanup` | SRS OPS-03. Enqueued on `default`; worker-bot runs it. Also hard-deletes users with `deleted_at` set (A-50). |
+| Every 1 min | `expire_stuck_jobs` | `running` for > 5 min, or `queued` for > 30 min (its Arq job was lost), → `failed` with `JOB_TIMEOUT`. Enqueued on `default`; worker-bot runs it (A-50). |
+
+The scheduler runs Arq with only `cron_jobs`, times in IST, on the `cron` queue. Each cron picks work and enqueues it; it never runs it (section 3). The maintenance jobs get one Arq job id per run, so a restart can't queue a run twice. [token_only] Syncs on opening the dashboard or the bot come from `sync_jobs.request_auto_sync` (trigger `web_open` or `bot_open`): data over 2 hours old, a cached token, an `active` link, nothing in progress and no sync in the last 10 minutes; these don't start the SYNC-02 cooldown (A-50).
 
 ## 9. ERP integration
 
