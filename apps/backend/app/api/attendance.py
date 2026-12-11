@@ -1,4 +1,5 @@
-"""Attendance reads (SRS ATT-01, ATT-02, ATT-05, BR-15, SYNC-10; D-10; A-50, A-52).
+"""Attendance reads and simulation (SRS ATT-01…ATT-03, ATT-05, BR-10, BR-12, BR-15, SYNC-10;
+D-10; A-50, A-52, A-53).
 
 The routes only shape what `services.attendance` returns: the web and the bot
 display these numbers and never compute them (CLAUDE.md hard rule 3).
@@ -7,10 +8,10 @@ Percentages are sent as integer tenths (BR-03) and as the display string.
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, Body
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import CurrentSession, Db, QueueDep, RedisDep, SettingsDep
 from app.attendance.projection import ProjectionStatus
@@ -156,5 +157,108 @@ async def get_history(session: CurrentSession, db: Db) -> HistoryOut:
                 ],
             )
             for d in result.days
+        ],
+    )
+
+
+# --- POST /attendance/simulate (ATT-03) --------------------------------------------
+
+
+class SkipNext(BaseModel):
+    """BR-10: skip a subject's next `count` classes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject_id: uuid.UUID
+    count: int = Field(ge=1, le=100)
+
+
+class SkipRange(BaseModel):
+    """BR-12: skip every class from `from` to `to` (IST dates, inclusive, at most 31 days)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_: date = Field(alias="from")
+    to: date
+
+
+class SimulatedOut(BaseModel):
+    subject_id: uuid.UUID
+    course_code: str
+    name: str
+    classes_missed: int
+    before_percent: str
+    before_tenths: int | None
+    after_percent: str
+    after_tenths: int | None
+    present_after: int
+    total_after: int
+    status_after: Status
+    can_skip_after: int
+    must_attend_after: int
+    # Can the student get back to the target before the semester ends? Null when
+    # the semester projection isn't available: see `projection_status`.
+    recovery_possible: bool | None
+    estimated: bool  # depends on estimated classes (D-10)
+
+
+class SubjectRefOut(BaseModel):
+    subject_id: uuid.UUID
+    course_code: str
+    name: str
+
+
+class SummaryOut(BaseModel):
+    stay_ok: int  # affected subjects whose status after is OK or EDGE
+    total_affected: int
+
+
+class SimulateOut(BaseModel):
+    projection_status: ProjectionStatus
+    semester_end: date | None
+    target_pct: int
+    results: list[SimulatedOut]
+    summary: SummaryOut
+    unaffected: list[SubjectRefOut]
+
+
+@router.post("/simulate")
+async def simulate(
+    body: Annotated[SkipNext | SkipRange, Body()], session: CurrentSession, db: Db
+) -> SimulateOut:
+    if isinstance(body, SkipNext):
+        result = await attendance.simulate_subject(db, session.user_id, body.subject_id, body.count)
+    else:
+        result = await attendance.simulate_range(db, session.user_id, body.from_, body.to)
+    return SimulateOut(
+        projection_status=result.projection_status,
+        semester_end=result.semester_end,
+        target_pct=result.target_pct,
+        results=[
+            SimulatedOut(
+                subject_id=r.subject_id,
+                course_code=r.course_code,
+                name=r.name,
+                classes_missed=r.classes_missed,
+                before_percent=_percent(r.before_tenths),
+                before_tenths=r.before_tenths,
+                after_percent=_percent(r.after.display_tenths),
+                after_tenths=r.after.display_tenths,
+                present_after=r.after.present,
+                total_after=r.after.total,
+                status_after=r.after.status,
+                can_skip_after=r.after.can_skip_now,
+                must_attend_after=r.after.must_attend,
+                recovery_possible=r.after.recovery_possible,
+                estimated=r.estimated,
+            )
+            for r in result.results
+        ],
+        summary=SummaryOut(
+            stay_ok=result.summary.stay_ok, total_affected=result.summary.total_affected
+        ),
+        unaffected=[
+            SubjectRefOut(subject_id=u.subject_id, course_code=u.course_code, name=u.name)
+            for u in result.unaffected
         ],
     )
