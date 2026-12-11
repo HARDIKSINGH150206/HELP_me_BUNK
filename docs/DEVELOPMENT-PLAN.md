@@ -117,7 +117,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P5-02 | `POST /attendance/simulate` (subject+count and date range), with `summary` and `unaffected` | P5-01 | ATT-03, BR-10, BR-12 | 1 | Done: `POST /attendance/simulate` (`services/attendance.simulate_subject`, `simulate_range`); A-53 |
 | P5-03 | `GET /calendar`, `/calendar/today` with cumulative safe marks | P5-01 | ATT-04, BR-11 | 0.5 | Done: `api/calendar.py`, `services/calendar.py`; A-54 |
 | P5-04 | `GET /me`, `PATCH /me/settings`, `GET /me/export`, `DELETE /me` | P3-03 | ATT-06, ACC-01, ACC-02 | 1 | Done: `api/me.py`, `services/account.py`; A-55 |
-| P5-05 | `GET /admin/health` | P4-05 | OPS-01, AUTHZ-03 | 0.5 | Todo |
+| P5-05 | `GET /admin/health` | P4-05 | OPS-01, AUTHZ-03 | 0.5 | Done: `GET /admin/health` (`services/admin_health.py`), `core/circuit_state.py`; A-56 |
 | P5-07 | Academic terms: `/admin/terms` routes and term holidays; current-term lookup used by P5-01…03 | P3-03, P3-05 | OPS-05, OPS-06, OPS-07, AUTHZ-03, ACC-04 | 1 | Done: `api/admin.py`, `services/terms.py` (`current_term`, `holiday_days` for P5-01…03), `require_admin`; A-51 |
 | P5-06 | `make openapi` + `make types`; CI fails if `schema.d.ts` is stale | P5-01…05, P5-07 | ARCH §12 | 0.5 | Todo |
 

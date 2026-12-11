@@ -1,23 +1,25 @@
-"""Admin routes: academic terms and term holidays (SRS OPS-05, OPS-06, AUTHZ-03; A-35, A-51).
+"""Admin routes: health, academic terms and term holidays (SRS OPS-01, OPS-05, OPS-06,
+AUTHZ-03; A-35, A-51, A-56).
 
 Every route needs an admin session (AUTHZ-03). Responses hold only
 college-wide settings: no usernames, attendance or credentials.
-`GET /admin/health` arrives with P5-05.
+`GET /admin/health` (OPS-01, A-56) shows only aggregates.
 """
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.api.deps import Db, SettingsDep, client_ip, require_admin
+from app.api.deps import Db, RedisDep, SettingsDep, client_ip, require_admin
 from app.core import clock
+from app.core.circuit_state import CircuitState
 from app.core.security import keyed_hash
 from app.core.sessions import Session
 from app.db.models import AcademicTerm, TermHoliday
-from app.services import terms
+from app.services import admin_health, terms
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -66,6 +68,38 @@ class TermOut(BaseModel):
     notes: str | None
     is_current: bool  # today (IST) lies within the term
     holidays: list[HolidayOut]
+
+
+class HealthOut(BaseModel):
+    queue_depth: dict[str, int]  # jobs waiting per queue: erp, default, cron
+    succeeded_last_hour: int  # ERP jobs (link, refresh, sync)
+    failed_last_hour: int
+    success_rate_tenths: int | None  # null when no job finished in the last hour
+    failures_by_code: dict[str, int]  # failed jobs in the last hour by error code
+    sync_p95_ms: int | None
+    circuit: CircuitState
+    last_schema_changed_at: datetime | None
+    linked_users: int
+    invalid_links: int
+    unmatched_blocks: int
+
+
+@router.get("/health")
+async def get_health(_admin: AdminSession, db: Db, redis: RedisDep) -> HealthOut:
+    h = await admin_health.health(db, redis)
+    return HealthOut(
+        queue_depth=h.queue_depth,
+        succeeded_last_hour=h.succeeded_last_hour,
+        failed_last_hour=h.failed_last_hour,
+        success_rate_tenths=h.success_rate_tenths,
+        failures_by_code=h.failures_by_code,
+        sync_p95_ms=h.sync_p95_ms,
+        circuit=h.circuit,
+        last_schema_changed_at=h.last_schema_changed_at,
+        linked_users=h.linked_users,
+        invalid_links=h.invalid_links,
+        unmatched_blocks=h.unmatched_blocks,
+    )
 
 
 def _out(term: AcademicTerm, holidays: list[TermHoliday], today: date) -> TermOut:

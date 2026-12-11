@@ -17,24 +17,26 @@ come from `clock.now()` and are compared in code; TTLs only clean up (A-38).
 """
 
 import uuid
-from typing import Literal
 
 import structlog
 from redis.asyncio import Redis
 
 from app.core import clock
-from app.core.redis import as_str, reply
+from app.core.circuit_state import (
+    FAILURES_KEY,
+    OPEN_S,
+    STATE_KEY,
+    CircuitState,
+    circuit_state,
+)
+from app.core.redis import reply
 from app.erp.errors import CircuitOpen, ErpError, ErpRateLimited, ErpUnavailable
 
 FAILURE_THRESHOLD = 10
 FAILURE_WINDOW_S = 5 * 60
-OPEN_S = 10 * 60
 PROBE_LEASE_S = 120  # as long as the per-user sync lock (ARCHITECTURE §7)
 
-STATE_KEY = "circuit:erp"
-FAILURES_KEY = "circuit:erp:failures"
-
-CircuitState = Literal["closed", "open", "half_open"]
+__all__ = ["FAILURES_KEY", "OPEN_S", "STATE_KEY", "CircuitBreaker", "CircuitState"]
 
 # Atomic so two jobs can't both take the half-open probe.
 # Returns 1 to let the job run, 0 to fail it fast.
@@ -62,10 +64,7 @@ class CircuitBreaker:
         self._redis = redis
 
     async def state(self) -> CircuitState:
-        opened = await reply(self._redis.hget(STATE_KEY, "opened_at"))
-        if opened is None:
-            return "closed"
-        return "open" if clock.now() < float(as_str(opened)) + OPEN_S else "half_open"
+        return await circuit_state(self._redis)
 
     async def check(self) -> None:
         """Raise `CircuitOpen` unless the circuit is closed or this job takes the probe."""
