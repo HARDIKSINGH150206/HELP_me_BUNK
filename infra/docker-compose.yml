@@ -76,7 +76,7 @@ services:
   # Dev email catcher (DECISIONS A-40): worker-bot sends to smtp://mailpit:1025;
   # read the mail at http://localhost:8025. SMTP is reachable only inside compose.
   mailpit:
-    image: axllent/mailpit:v1.31
+    image: axllent/mailpit:v1.32
     ports:
       - "127.0.0.1:8025:8025"
 
