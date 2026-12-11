@@ -4,6 +4,8 @@ Owns writes to `users`. Logs carry no username, email, password or IP
 (CLAUDE.md hard rule 6).
 """
 
+import uuid
+
 import structlog
 from redis.asyncio import Redis
 from sqlalchemy import select, update
@@ -85,3 +87,8 @@ async def log_in(
     audit.add(db, audit.Action.LOGIN_SUCCESS, user.id, ip_key)
     await db.commit()
     return user
+
+
+async def is_admin(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Whether the account may use `/admin/*` (AUTHZ-03)."""
+    return bool(await db.scalar(select(User.is_admin).where(User.id == user_id)))

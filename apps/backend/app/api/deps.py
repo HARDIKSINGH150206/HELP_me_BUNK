@@ -17,6 +17,7 @@ from app.core.queue import get_queue
 from app.core.redis import get_redis
 from app.core.sessions import COOKIE_NAME, Session, load_session, sid_from_cookie
 from app.db.session import get_db
+from app.services import users
 from app.services.activity import record_web_activity
 
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -42,3 +43,13 @@ async def require_session(
 
 
 CurrentSession = Annotated[Session, Depends(require_session)]
+
+
+async def require_admin(session: CurrentSession, db: Db) -> Session:
+    """`/admin/*` needs `users.is_admin` (AUTHZ-03).
+
+    Read from the database on every request, so revoking admin takes effect at once.
+    """
+    if not await users.is_admin(db, session.user_id):
+        raise AppError("FORBIDDEN", 403, "You can't do that.")
+    return session
