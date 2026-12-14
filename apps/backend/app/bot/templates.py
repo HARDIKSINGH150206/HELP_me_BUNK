@@ -169,3 +169,45 @@ def not_enough_timetable() -> str:
 
 def internal_error() -> str:
     return "Something went wrong on our side. Please try again."
+
+
+# --- Inline keyboards (BOT-07, BOT-08; A-61) ----------------------------------------------
+# callback_data is at most 64 bytes: `bk:<subject hex>[:<yyyymmdd>]`, `bkl`, `pl:<preset>`.
+
+BUTTON_TTL_S: Final = 24 * 3600  # UI-UX §6.3
+
+
+def inline(rows: list[list[tuple[str, str]]]) -> dict[str, Any]:
+    return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in rows]}
+
+
+def pairs[T](items: list[T]) -> list[list[T]]:
+    """Two buttons per row (UI-UX §6.2)."""
+    return [items[i : i + 2] for i in range(0, len(items), 2)]
+
+
+def which_subject() -> str:
+    return "Which subject?"
+
+
+def which_one() -> str:
+    """UI-UX §6.2 "Ambiguous subject"."""
+    return "Which one did you mean?"
+
+
+def unknown_subject(query: str) -> str:
+    return f'I couldn\'t find a subject called "{esc(query)}". Pick one:'
+
+
+def which_days() -> str:
+    return "Which days?"
+
+
+def pick_dates() -> str:
+    """UI-UX §6.2 "Pick dates"."""
+    return "Send dates like <code>10-10 to 12-10</code>."
+
+
+def button_expired() -> str:
+    """UI-UX §6.3."""
+    return "This button has expired, tap Status"

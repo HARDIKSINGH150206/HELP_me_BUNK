@@ -29,7 +29,7 @@ _STATUS_LABEL = {
 }
 
 
-def _day(d: date) -> str:
+def day_label(d: date) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
 
@@ -41,7 +41,7 @@ def updated_at(synced_at: datetime, now: datetime) -> str:
         return time
     if local.date() == now.date() - timedelta(days=1):
         return f"{time} yesterday"
-    return f"{_day(local.date())}, {time}"
+    return f"{day_label(local.date())}, {time}"
 
 
 def stale_line(synced_at: datetime, now: datetime) -> str:
@@ -65,7 +65,7 @@ async def _target(db: AsyncSession, user_id: uuid.UUID) -> int:
     return rules.DEFAULT_TARGET if target is None else target
 
 
-async def _current_or_next_step(
+async def current_or_next_step(
     db: AsyncSession, user_id: uuid.UUID, web_url: str
 ) -> tuple[attendance.Current, datetime] | str:
     """The current attendance and its sync time, or the BOT-17 next step when there is
@@ -85,7 +85,7 @@ async def _current_or_next_step(
 
 async def status(db: AsyncSession, user_id: uuid.UUID, web_url: str) -> list[str]:
     """`/status` (BOT-06): the same data as `GET /attendance`."""
-    ready = await _current_or_next_step(db, user_id, web_url)
+    ready = await current_or_next_step(db, user_id, web_url)
     if isinstance(ready, str):
         return [ready]
     cur, synced_at = ready
@@ -121,12 +121,12 @@ async def status(db: AsyncSession, user_id: uuid.UUID, web_url: str) -> list[str
 
 async def today(db: AsyncSession, user_id: uuid.UUID, web_url: str) -> list[str]:
     """`/today` (BOT-05; BR-11 marks from `services/calendar.today`)."""
-    ready = await _current_or_next_step(db, user_id, web_url)
+    ready = await current_or_next_step(db, user_id, web_url)
     if isinstance(ready, str):
         return [ready]
     cur, synced_at = ready
     day = await calendar.today(db, user_id)
-    header = f"Today · {_day(day.day)}"
+    header = f"Today · {day_label(day.day)}"
     if day.holiday is not None:
         return [f"No classes today: {t.esc(day.holiday)}."]
     if not day.classes:
@@ -155,7 +155,7 @@ async def today(db: AsyncSession, user_id: uuid.UUID, web_url: str) -> list[str]
 
 async def semester(db: AsyncSession, user_id: uuid.UUID, web_url: str) -> list[str]:
     """`/semester` (BOT-09): ATT-02."""
-    ready = await _current_or_next_step(db, user_id, web_url)
+    ready = await current_or_next_step(db, user_id, web_url)
     if isinstance(ready, str):
         return [ready]
     sem = await attendance.semester(db, user_id)
