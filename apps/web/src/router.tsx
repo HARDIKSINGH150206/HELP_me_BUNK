@@ -1,7 +1,13 @@
 import type { RouteObject } from "react-router";
 
+import { Forgot } from "@/routes/auth/Forgot";
+import { Login } from "@/routes/auth/Login";
+import { Register } from "@/routes/auth/Register";
+import { Reset } from "@/routes/auth/Reset";
+import { RedirectIfSignedIn, RequireAuth } from "@/routes/guards";
 import { Home } from "@/routes/Home";
 import { NotFound } from "@/routes/NotFound";
+import { Placeholder } from "@/routes/Placeholder";
 import { RootLayout } from "@/routes/RootLayout";
 
 // The component gallery (P7-01) exists only in dev builds; Vite drops this branch,
@@ -15,12 +21,28 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
     ]
   : [];
 
-// The full route table (UI-UX §3) arrives with its screens in Phase 7.
+// UI-UX §3. Screens not built yet are placeholders until their Phase 7 task.
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
       { index: true, element: <Home /> },
+      {
+        element: <RedirectIfSignedIn />,
+        children: [
+          { path: "login", element: <Login /> },
+          { path: "register", element: <Register /> },
+        ],
+      },
+      { path: "forgot", element: <Forgot /> },
+      { path: "reset", element: <Reset /> },
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: "onboarding", element: <Placeholder title="Set up" /> },
+          { path: "dashboard", element: <Placeholder title="Dashboard" /> },
+        ],
+      },
       ...devRoutes,
       { path: "*", element: <NotFound /> },
     ],
