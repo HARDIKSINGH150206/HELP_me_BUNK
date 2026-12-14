@@ -15,11 +15,16 @@ from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 import structlog
+from sqlalchemy import select
 
 from app.bot import parser, templates
 from app.bot.client import TelegramError
+from app.bot.guards import looks_like_password
 from app.bot.models import CallbackQuery, Update
-from app.core import clock
+from app.core import clock, ratelimit
+from app.core.errors import AppError
+from app.core.redis import reply as redis_reply
+from app.db.models import ErpLink
 from app.services import activity, bot_plan, bot_replies, bot_sync, telegram_link
 from app.services.bot_context import BotContext as BotContext
 from app.services.bot_plan import Out
@@ -150,6 +155,37 @@ async def _auto_sync(ctx: BotContext, user_id: UUID, chat_id: int) -> list[Out]:
     return await _safely(ctx, "auto_sync", bot_sync.auto_sync(ctx, user_id, chat_id))
 
 
+SLOW_DOWN_TTL_S = 3600  # BOT-14: one "slow down" reply an hour
+
+
+async def _within_limit(ctx: BotContext, user_id: UUID | None, chat_id: int) -> bool:
+    """BOT-14: 30 messages and button taps an hour per student (per chat before it is
+    linked). Past that, one "slow down" reply an hour, then silence."""
+    key = str(user_id) if user_id is not None else f"chat:{chat_id}"
+    try:
+        await ratelimit.hit(ctx.redis, ratelimit.BOT, key)
+    except AppError:
+        first = await redis_reply(
+            ctx.redis.set(f"rl:bot_slow:{key}", "1", nx=True, ex=SLOW_DOWN_TTL_S)
+        )
+        if first:
+            await ctx.telegram.send_message(chat_id, templates.slow_down())
+        log.info("bot_rate_limited")
+        return False
+    return True
+
+
+async def _password_check(ctx: BotContext, user_id: UUID, chat_id: int, text: str) -> bool:
+    """BOT-13: warn and stop if the message looks like the student's ERP login.
+    The text is never logged or stored."""
+    username = await ctx.db.scalar(select(ErpLink.erp_username).where(ErpLink.user_id == user_id))
+    if not looks_like_password(text, username):
+        return False
+    await ctx.telegram.send_message(chat_id, templates.password_warning(), templates.menu())
+    log.info("bot_password_warning")
+    return True
+
+
 async def _callback(ctx: BotContext, query: CallbackQuery, chat_id: int) -> None:
     """Inline buttons (BOT-07, BOT-08, BOT-10, BOT-19). Buttons older than 24 hours
     expire (UI-UX §6.3)."""
@@ -159,6 +195,8 @@ async def _callback(ctx: BotContext, query: CallbackQuery, chat_id: int) -> None
         return
     await ctx.telegram.answer_callback_query(query.id)
     user_id = await telegram_link.user_for_chat(ctx.db, chat_id)
+    if not await _within_limit(ctx, user_id, chat_id):
+        return
     if user_id is None:  # BOT-12
         await ctx.telegram.send_message(chat_id, templates.unlinked(ctx.web_url))
         return
@@ -204,7 +242,11 @@ async def handle(ctx: BotContext, update: Update) -> None:
     if update.message is None:
         return
 
-    command, arg = command_of(update.message.text or "")
+    text = update.message.text or ""
+    command, arg = command_of(text)
+    known_user = await telegram_link.user_for_chat(ctx.db, chat.id)
+    if not await _within_limit(ctx, known_user, chat.id):
+        return
     if command == "/start" and arg:
         linked_user = await telegram_link.consume_code(ctx.db, ctx.redis, arg, chat.id)
         if linked_user is None:
@@ -214,12 +256,14 @@ async def handle(ctx: BotContext, update: Update) -> None:
         await activity.record_bot_activity(ctx.db, ctx.redis, linked_user, ctx.tz)
         return
 
-    user_id = await telegram_link.user_for_chat(ctx.db, chat.id)
+    user_id = known_user
     if user_id is None:  # BOT-12
         await ctx.telegram.send_message(chat.id, templates.unlinked(ctx.web_url))
         return
     await activity.record_bot_activity(ctx.db, ctx.redis, user_id, ctx.tz)  # OPS-04
     await telegram_link.set_active(ctx.db, chat.id, True)  # writing to us means unblocked
+    if await _password_check(ctx, user_id, chat.id, text):
+        return
 
     reply = COMMANDS.get(command) if command is not None else None
     if command is None:

@@ -322,3 +322,19 @@ def alert_edge(name: str, percent: str, present: int, total: int, target: int, t
 
 def briefing(time: str, today_block: str) -> str:
     return f"Good morning. Data updated {time}.\n\n{today_block}"
+
+
+# --- Guards (BOT-13, BOT-14; UI-UX §6.2, §8) ---------------------------------------------------
+
+
+def password_warning() -> str:
+    """BOT-13."""
+    return (
+        "⚠️ It looks like you sent a password. Please delete that message. "
+        "I never need your password here."
+    )
+
+
+def slow_down() -> str:
+    """BOT-14; UI-UX §8 `RATE_LIMITED`, bot column."""
+    return "Slow down a little. Try again in a bit."

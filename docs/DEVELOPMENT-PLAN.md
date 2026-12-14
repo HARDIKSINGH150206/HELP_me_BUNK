@@ -130,7 +130,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P6-03 | Commands, templates (UI-UX §6), persistent menu, inline keyboards, callbacks: `/status`, `/today`, `/bunk`, `/plan`, `/semester`, `/sync`, `/settings`, `/help`. [token_only] Calls `sync_jobs.request_auto_sync(trigger="bot_open")` (SYNC-10, A-50) | P6-02, P5-01…03 | BOT-05…10, BOT-17, BOT-19 | 2.5 | Done: `services/bot.py` (dispatch), `bot_replies.py` (`/status`, `/today`, `/semester`), `bot_plan.py` (`/bunk`, `/plan`), `bot_sync.py` (`/sync`, follow-up, auto-sync, `/settings`), `sync_notify.py`; A-60, A-61, A-62 |
 | P6-04 | Free-text parser with table-driven tests | P6-03 | BOT-11 | 1 | Done: `bot/parser.py` (38 table tests), `bot_plan.free_bunk`; A-63 |
 | P6-05 | Alerts, morning briefing, quiet hours, blocked-bot handling | P6-03, P4-06 | BOT-15, BOT-16, BOT-18, BOT-20 | 1 | Done: `services/bot_push.py`, `bot/quiet.py`, `jobs/erp.queue_alerts`, 07:30 `send_briefings` cron, blocked-chat handling; A-64 |
-| P6-06 | Bot rate limit, password-message warning | P6-03 | BOT-13, BOT-14 | 0.5 | Todo |
+| P6-06 | Bot rate limit, password-message warning | P6-03 | BOT-13, BOT-14 | 0.5 | Done: `bot/guards.py`, `ratelimit.BOT`, checks in `services/bot.handle`; A-65 |
 
 ### Phase 7 — Web app (weeks 6–8)
 
