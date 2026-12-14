@@ -138,7 +138,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | --- | --- | --- | --- | --- | --- |
 | P7-01 | Component library (UI-UX §7) with tokens, dark mode, focus styles | P2-06 | §7, §11 | 2 | Done: 18 components in `apps/web/src/components`, `lib/theme.ts`, `lib/format.ts`, dev gallery at `/dev/components`; A-66 |
 | P7-02 | Auth screens: register, login, forgot, reset | P7-01, P3-03, P3-04 | §4.2, §9 | 1 | Done: `routes/auth/*`, `features/auth/*`, `RequireAuth` / `RedirectIfSignedIn`, `ErrorSummary`, `api/errors.ts`; A-67 |
-| P7-03 | Onboarding wizard (consent, link job progress, Telegram QR/deep link) | P7-02, P4-07, P6-02 | §4.3 | 1.5 | Todo |
+| P7-03 | Onboarding wizard (consent, link job progress, Telegram QR/deep link) | P7-02, P4-07, P6-02 | §4.3 | 1.5 | Done: `routes/onboarding/Onboarding.tsx`, `features/onboarding/*` (job polling, failure words); A-68 |
 | P7-04 | Dashboard + subject detail (freshness bar, today strip, cards, simulate, history sparkline) | P7-01, P5-01…03 | §4.4, §4.5 | 2.5 | Todo |
 | P7-05 | Plan screen | P7-04, P5-02 | §4.6 | 1 | Todo |
 | P7-06 | Settings + privacy page | P7-01, P5-04 | §4.7, §4.8 | 1.5 | Todo |

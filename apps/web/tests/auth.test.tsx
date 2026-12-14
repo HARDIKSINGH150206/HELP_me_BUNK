@@ -79,6 +79,7 @@ describe("Register", () => {
     let signedIn = false;
     const calls = fakeApi({
       "GET /api/v1/me": () => (signedIn ? Response.json(ME) : signedOut()),
+      "GET /api/v1/erp/link": unlinked,
       "POST /api/v1/auth/register": () => {
         signedIn = true;
         return Response.json({ username: "student_1", email: "s1@example.test" }, { status: 201 });
@@ -91,7 +92,7 @@ describe("Register", () => {
     type("Password", "a-long-passphrase");
     type("Confirm password", "a-long-passphrase");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    await heading("Set up");
+    expect(await screen.findByText("Step 1 of 3")).toBeTruthy(); // onboarding
     expect(calls.find((c) => c.route === "POST /api/v1/auth/register")?.body).toEqual({
       username: "student_1",
       email: "s1@example.test",
@@ -120,7 +121,7 @@ describe("Log in", () => {
   });
 
   it.each([
-    [false, "Set up"],
+    [false, "How it works"],
     [true, "Dashboard"],
   ])("goes to onboarding until the ERP is linked (linked=%s)", async (linked, title) => {
     let signedIn = false;
