@@ -92,3 +92,18 @@ async def log_in(
 async def is_admin(db: AsyncSession, user_id: uuid.UUID) -> bool:
     """Whether the account may use `/admin/*` (AUTHZ-03)."""
     return bool(await db.scalar(select(User.is_admin).where(User.id == user_id)))
+
+
+async def set_admin(db: AsyncSession, username: str, admin: bool) -> bool:
+    """Grant or revoke `/admin/*` (AUTHZ-03) for a live account, by username (case-
+    insensitive). False if there is no such account. `require_admin` reads the flag on
+    every request, so the change applies at once (A-73)."""
+    result = await db.execute(
+        update(User)
+        .where(User.username == username.strip().lower(), User.deleted_at.is_(None))
+        .values(is_admin=admin)
+        .returning(User.id)
+    )
+    found = result.scalar_one_or_none() is not None
+    await db.commit()
+    return found

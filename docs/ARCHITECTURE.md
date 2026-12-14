@@ -568,7 +568,7 @@ Nginx per-IP `limit_req` (SRS AUTH-07): login 30 requests/minute with burst 10. 
 
 1. PR → CI (lint, types, tests, migration check, build, gitleaks, audits).
 2. Merge to `main` → image `ghcr.io/<owner>/<repo>-backend:<sha>` and web bundle built → deployed to staging automatically.
-3. Git tag `vX.Y.Z` → the same image deployed to production: `alembic upgrade head` runs first as a one-off container, then services restart. After the first deploy to an environment, and whenever `APP_ORIGIN` or `TELEGRAM_WEBHOOK_SECRET` changes, run `python -m scripts.telegram_webhook` in the api container (`make telegram-webhook` locally) to register the webhook with Telegram (A-58).
+3. Git tag `vX.Y.Z` → the same image deployed to production: `alembic upgrade head` runs first as a one-off container, then services restart. After the first deploy to an environment, and whenever `APP_ORIGIN` or `TELEGRAM_WEBHOOK_SECRET` changes, run `python -m scripts.telegram_webhook` in the api container (`make telegram-webhook` locally) to register the webhook with Telegram (A-58). To let an account open `/admin`, run `python -m scripts.make_admin <username>` there (`make admin ACCOUNT=<username>` locally; A-73).
 4. Rollback: redeploy the previous tag. Migrations must be backward-compatible for one release (expand, then contract).
 
 ## 15. Observability

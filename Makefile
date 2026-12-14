@@ -2,7 +2,7 @@
 # so nothing passes silently. Replace each stub in the task named.
 
 .DEFAULT_GOAL := help
-.PHONY: help env-dev dev dev-down test test-backend test-integration test-web lint lint-backend lint-web types migrate keys openapi telegram-webhook
+.PHONY: help env-dev dev dev-down test test-backend test-integration test-web lint lint-backend lint-web types migrate keys openapi telegram-webhook admin
 
 define not_yet
 	@echo "make $@: added in $(1) (docs/DEVELOPMENT-PLAN.md)" >&2; exit 1
@@ -58,6 +58,10 @@ migrate: ## alembic upgrade head (dev database, inside the running dev stack)
 
 telegram-webhook: ## setWebhook for APP_ORIGIN (inside the api container; ARGS=info or ARGS=delete)
 	$(COMPOSE) exec api uv run --no-sync python -m scripts.telegram_webhook $(ARGS)
+
+admin: ## Make an account an admin: make admin ACCOUNT=<username> (ARGS=--revoke to undo)
+	@test -n "$(ACCOUNT)" || { echo "usage: make admin ACCOUNT=<username> [ARGS=--revoke]" >&2; exit 2; }
+	$(COMPOSE) exec api uv run --no-sync python -m scripts.make_admin "$(ACCOUNT)" $(ARGS)
 
 keys: ## Generate a sealed-box key pair (prints both keys)
 	cd apps/backend && uv run python -m scripts.keys
