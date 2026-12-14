@@ -50,8 +50,8 @@ lint-backend: ## ruff check + format check, mypy --strict, import-linter; mock E
 lint-web: ## eslint, tsc
 	cd apps/web && pnpm lint && pnpm typecheck
 
-types: ## Regenerate apps/web/src/api/schema.d.ts
-	$(call not_yet,P5-06)
+types: openapi ## Regenerate apps/web/src/api/schema.d.ts from the exported schema
+	cd apps/web && pnpm gen:api
 
 migrate: ## alembic upgrade head (dev database, inside the running dev stack)
 	$(COMPOSE) exec api uv run --no-sync alembic upgrade head
@@ -59,5 +59,5 @@ migrate: ## alembic upgrade head (dev database, inside the running dev stack)
 keys: ## Generate a sealed-box key pair (prints both keys)
 	cd apps/backend && uv run python -m scripts.keys
 
-openapi: ## Export the OpenAPI schema
-	$(call not_yet,P5-06)
+openapi: ## Export the OpenAPI schema to apps/web/src/api/openapi.json (no .env needed)
+	cd apps/backend && uv run python -m scripts.openapi ../web/src/api/openapi.json

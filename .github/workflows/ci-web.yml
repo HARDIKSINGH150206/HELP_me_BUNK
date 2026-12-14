@@ -37,6 +37,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # P5-06: the generated types must match the committed schema. Fix with `make types`.
+      - name: API types are up to date
+        run: |
+          pnpm gen:api
+          git diff --exit-code -- src/api/schema.d.ts \
+            || { echo "::error::apps/web/src/api/schema.d.ts is stale: run make types and commit"; exit 1; }
       - name: Lint and types
         working-directory: .
         run: make lint-web
