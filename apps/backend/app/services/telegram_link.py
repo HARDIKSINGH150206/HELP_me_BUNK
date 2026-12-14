@@ -17,7 +17,7 @@ from typing import Final
 
 import structlog
 from redis.asyncio import Redis
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -107,3 +107,14 @@ async def user_for_chat(db: AsyncSession, chat_id: int) -> uuid.UUID | None:
         .where(TelegramLink.chat_id == chat_id, User.deleted_at.is_(None))
     )
     return user_id
+
+
+async def set_active(db: AsyncSession, chat_id: int, active: bool) -> None:
+    """`active = false` when the student blocks the bot, true again when they unblock it
+    or message it (P6-05). Inactive chats get no alerts or briefings."""
+    await db.execute(
+        update(TelegramLink)
+        .where(TelegramLink.chat_id == chat_id, TelegramLink.active.is_not(active))
+        .values(active=active)
+    )
+    await db.commit()

@@ -7,6 +7,7 @@ enqueues it, and never runs it (ARCHITECTURE §3; A-50).
   `erp` with a `sync_jobs` row (SRS SYNC-09). [token_only] nothing (SYNC-10).
 - Every minute: `expire_stuck_jobs` goes to `default`.
 - 03:00 daily: `retention_cleanup` goes to `default` (OPS-03).
+- 07:30 daily: `send_briefings` goes to `default`; worker-bot fans it out (BOT-16).
 
 The maintenance jobs get one Arq job id per run, so a restart can't queue a
 run twice. No keys and no ERP URLs. Settings are read at import, so a missing
@@ -63,12 +64,17 @@ async def enqueue_retention_cleanup(ctx: dict[str, Any]) -> None:
     await _enqueue_default(ctx["redis"], "retention_cleanup", clock.today_ist().isoformat())
 
 
+async def enqueue_briefings(ctx: dict[str, Any]) -> None:
+    await _enqueue_default(ctx["redis"], "send_briefings", clock.today_ist().isoformat())
+
+
 class WorkerSettings:
     functions: ClassVar[list[Any]] = []
     cron_jobs: ClassVar[list[CronJob]] = [
         cron(enqueue_scheduled_syncs, minute=set(range(0, 60, 5))),
         cron(enqueue_expire_stuck_jobs),  # every minute
         cron(enqueue_retention_cleanup, hour=3, minute=0),
+        cron(enqueue_briefings, hour=7, minute=30),  # BOT-16
     ]
     queue_name = CRON_QUEUE
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)

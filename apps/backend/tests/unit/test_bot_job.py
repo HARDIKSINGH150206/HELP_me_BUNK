@@ -70,8 +70,17 @@ async def test_unavailable_defers_the_job() -> None:  # BOT-04
     assert caught.value.defer_score == UNAVAILABLE_RETRY_S * 1000
 
 
-async def test_blocked_bot_does_not_fail_the_job() -> None:  # BOT-20 (handled fully in P6-05)
+async def test_blocked_bot_marks_the_chat_inactive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # P6-05: a 403 doesn't fail the job
+    calls: list[tuple[int, bool]] = []
+
+    async def set_active(_db: Any, chat_id: int, active: bool) -> None:
+        calls.append((chat_id, active))
+
+    monkeypatch.setattr("app.jobs.bot.telegram_link.set_active", set_active)
     await handle_update(ctx(FakeTelegram(TelegramBlocked("answerCallbackQuery", 403))), callback())
+    assert calls == [(42, False)]
 
 
 def test_worker_bot_needs_the_bot_token(monkeypatch: pytest.MonkeyPatch) -> None:  # SEC-01

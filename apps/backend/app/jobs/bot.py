@@ -20,7 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.client import TelegramBlocked, TelegramRateLimited, TelegramUnavailable
 from app.bot.models import Update
-from app.services import bot, bot_sync
+from app.core import clock
+from app.services import bot, bot_push, bot_sync, telegram_link
 from app.services.bot_context import BotContext
 
 log = structlog.get_logger()
@@ -46,7 +47,11 @@ async def handle_update(ctx: dict[str, Any], raw: dict[str, Any]) -> None:
     except TelegramUnavailable:
         raise Retry(defer=UNAVAILABLE_RETRY_S) from None
     except TelegramBlocked:
-        # The user blocked the bot; P6-05 marks the link inactive (BOT-20).
+        # The student blocked the bot: no more alerts or briefings until they're back.
+        chat = update.chat
+        if chat is not None:
+            async with AsyncSession(ctx["engine"], expire_on_commit=False) as db:
+                await telegram_link.set_active(db, chat.id, False)
         log.info("bot_chat_blocked", update_id=update.update_id)
     log.info("bot_update_handled", update_id=update.update_id, kind=update.kind)
 
@@ -74,3 +79,31 @@ async def notify_sync_done(ctx: dict[str, Any], job_id: str) -> None:
         raise Retry(defer=UNAVAILABLE_RETRY_S) from None
     except TelegramBlocked:
         log.info("bot_chat_blocked")
+
+
+async def _push(ctx: dict[str, Any], job: Any) -> None:
+    """Run an alert or briefing job; Telegram limits and outages defer it."""
+    try:
+        async with AsyncSession(ctx["engine"], expire_on_commit=False) as db:
+            await job(_context(ctx, db))
+    except TelegramRateLimited as exc:
+        raise Retry(defer=exc.retry_after) from None
+    except TelegramUnavailable:
+        raise Retry(defer=UNAVAILABLE_RETRY_S) from None
+
+
+async def send_alerts(ctx: dict[str, Any], user_id: str, alerts: list[list[str]]) -> None:
+    """Queued by worker-erp after a sync, held through quiet hours (BOT-15, BOT-20)."""
+    pairs = [(uuid.UUID(sid), status) for sid, status in alerts]
+    await _push(ctx, lambda c: bot_push.send_alerts(c, uuid.UUID(user_id), pairs))
+
+
+async def send_briefings(ctx: dict[str, Any]) -> None:
+    """Queued by the scheduler at 07:30 IST: one `send_briefing` per student (BOT-16)."""
+    async with AsyncSession(ctx["engine"], expire_on_commit=False) as db:
+        count = await bot_push.queue_briefings(_context(ctx, db), ctx["redis"], clock.today_ist())
+    log.info("briefings_queued", count=count)
+
+
+async def send_briefing(ctx: dict[str, Any], user_id: str) -> None:
+    await _push(ctx, lambda c: bot_push.send_briefing(c, uuid.UUID(user_id)))

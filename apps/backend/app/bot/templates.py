@@ -296,3 +296,29 @@ def disconnect_keyboard() -> dict[str, Any]:
 
 def disconnected() -> str:
     return "Disconnected. To connect again: web app → Settings → Connect Telegram."
+
+
+# --- Alerts and briefing (BOT-15, BOT-16, BOT-18; UI-UX §6.2) -------------------------------
+
+
+def alert_below(
+    name: str, percent: str, present: int, total: int, must: int, target: int, time: str
+) -> str:
+    classes = "class" if must == 1 else "classes"
+    return (
+        f"🔴 {esc(name)} dropped below {target}% ({percent}, {present}/{total}).\n"
+        f"Attend the next {must} {esc(name)} {classes} to get back above {target}%.\n"
+        f"Updated {time}."
+    )
+
+
+def alert_edge(name: str, percent: str, present: int, total: int, target: int, time: str) -> str:
+    return (
+        f"🟡 No skips left in {esc(name)} ({percent}, {present}/{total}).\n"
+        f"Missing the next class takes you below {target}%.\n"
+        f"Updated {time}."
+    )
+
+
+def briefing(time: str, today_block: str) -> str:
+    return f"Good morning. Data updated {time}.\n\n{today_block}"
