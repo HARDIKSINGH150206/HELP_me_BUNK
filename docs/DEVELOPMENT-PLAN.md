@@ -136,7 +136,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 
 | ID | Task | Depends on | UI-UX | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P7-01 | Component library (UI-UX §7) with tokens, dark mode, focus styles | P2-06 | §7, §11 | 2 | Todo |
+| P7-01 | Component library (UI-UX §7) with tokens, dark mode, focus styles | P2-06 | §7, §11 | 2 | Done: 18 components in `apps/web/src/components`, `lib/theme.ts`, `lib/format.ts`, dev gallery at `/dev/components`; A-66 |
 | P7-02 | Auth screens: register, login, forgot, reset | P7-01, P3-03, P3-04 | §4.2, §9 | 1 | Todo |
 | P7-03 | Onboarding wizard (consent, link job progress, Telegram QR/deep link) | P7-02, P4-07, P6-02 | §4.3 | 1.5 | Todo |
 | P7-04 | Dashboard + subject detail (freshness bar, today strip, cards, simulate, history sparkline) | P7-01, P5-01…03 | §4.4, §4.5 | 2.5 | Todo |

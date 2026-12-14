@@ -1,0 +1,54 @@
+// Display-only formatting of API values. No attendance maths here (CLAUDE.md hard
+// rule 3): percentages, counts and statuses come from the API as they are.
+
+const IST = "Asia/Kolkata";
+
+/** `2026-10-05T10:30:00+05:30` → `10:30 AM` (IST, UI-UX §4.4). */
+export function timeIst(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: IST,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  })
+    .format(new Date(iso))
+    .toUpperCase();
+}
+
+/** `2026-10-05T09:00:00+05:30` → `09:00` (IST, 24-hour, for class times). */
+export function clockIst(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: IST,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
+/** Whole hours between `iso` and `now` (for "Data is 7 hours old"). */
+export function hoursSince(iso: string, now: Date = new Date()): number {
+  return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 3_600_000));
+}
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${String(n)} ${n === 1 ? one : many}`;
+}
+
+/** The subject card's action line (UI-UX §4.4), from the API's fields. */
+export function actionLine(
+  status: "OK" | "EDGE" | "BELOW" | "NO_CLASSES",
+  canSkip: number,
+  mustAttend: number,
+  target: number,
+): string {
+  switch (status) {
+    case "OK":
+      return `Can skip ${String(canSkip)}`;
+    case "EDGE":
+      return "No skips left";
+    case "BELOW":
+      return `Attend ${String(mustAttend)} more to get back to ${String(target)}%`;
+    case "NO_CLASSES":
+      return "No classes yet";
+  }
+}
