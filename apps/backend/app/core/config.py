@@ -94,6 +94,8 @@ class ApiSettings(CommonSettings):
     ERP_SEAL_PUBLIC_KEY: SealKey
     TELEGRAM_BOT_TOKEN: Required
     TELEGRAM_WEBHOOK_SECRET: Required
+    # The bot's @username without the @, for the deep link t.me/<bot>?start=<code> (BOT-01).
+    TELEGRAM_BOT_USERNAME: Annotated[Required, Field(pattern=r"^[A-Za-z0-9_]{5,32}$")]
     ERP_CREDENTIAL_MODE: CredentialMode
 
 

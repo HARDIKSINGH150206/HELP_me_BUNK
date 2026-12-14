@@ -690,6 +690,41 @@
         }
       }
     },
+    "/api/v1/telegram/link": {
+      "post": {
+        "tags": [
+          "telegram"
+        ],
+        "summary": "Create Link",
+        "description": "BOT-01: a one-time deep link, valid 10 minutes. Each call makes a new one.",
+        "operationId": "create_link_api_v1_telegram_link_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "telegram"
+        ],
+        "summary": "Delete Link",
+        "description": "Disconnect Telegram. Idempotent: 204 whether or not a link existed.",
+        "operationId": "delete_link_api_v1_telegram_link_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/api/v1/admin/health": {
       "get": {
         "tags": [
@@ -2179,6 +2214,24 @@
           "total_affected"
         ],
         "title": "SummaryOut"
+      },
+      "TelegramLinkOut": {
+        "properties": {
+          "deep_link": {
+            "type": "string",
+            "title": "Deep Link"
+          },
+          "expires_in_s": {
+            "type": "integer",
+            "title": "Expires In S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deep_link",
+          "expires_in_s"
+        ],
+        "title": "TelegramLinkOut"
       },
       "TelegramOut": {
         "properties": {

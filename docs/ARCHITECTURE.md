@@ -187,6 +187,8 @@ fastapi, uvicorn, pydantic, react, react-dom, typescript, vite and the tooling r
 | `services/retention.py` | `cleanup`: the OPS-03 deletions and pending account deletions, in one transaction (A-50). |
 | `jobs/maintenance.py` | `expire_stuck_jobs` and `retention_cleanup`, run by worker-bot when the scheduler enqueues them (A-50). |
 | `services/audit.py` | `Action` (every ACC-04 action) and `add()`, which stages an `audit_events` row in the caller's transaction (A-42). |
+| `services/telegram_link.py` | One-time link codes (`tg:link:{code}`, read and deleted in one `GETDEL`), linking a chat on `/start <code>`, unlinking, chat → user lookup (BOT-01, BOT-02; A-59). |
+| `services/bot.py` | What worker-bot does with an update: the handlers that need the database or Redis live here, since `bot/` sits below `services/` in the layers (A-59). `bot/` keeps the client, models, parser and templates. |
 | `bot/` | `TelegramClient` (thin HTTPX wrapper: `sendMessage`, `editMessageText`, `answerCallbackQuery`, `setWebhook`), Pydantic `Update` models for messages and callback queries, `parser.py` (SRS BOT-11), `handlers.py`, `templates.py`. |
 
 ## 6. Data model (Postgres)
@@ -488,7 +490,7 @@ All secrets come from environment variables injected at deploy time (never in th
 | `SMTP_URL`, `MAIL_FROM` | worker-bot (`smtp://` plain only in dev; `smtp+starttls://` or `smtps://` elsewhere, A-40) |
 | `SENTRY_DSN_API`, `SENTRY_DSN_WEB` | all / web build |
 
-Non-secret settings: `APP_ENV`, `APP_ORIGIN` (api; worker-bot for reset links), `ERP_AUTH_URL` (ERP login host), `ERP_API_URL` (ERP data host; both used by worker-erp only, see ERP-CONTRACT.md §1), `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata), `ADMIN_TELEGRAM_CHAT_ID` (worker-bot; where admin alerts go).
+Non-secret settings: `APP_ENV`, `APP_ORIGIN` (api; worker-bot for reset links and bot replies), `TELEGRAM_BOT_USERNAME` (api; the deep link, A-59), `ERP_AUTH_URL` (ERP login host), `ERP_API_URL` (ERP data host; both used by worker-erp only, see ERP-CONTRACT.md §1), `ERP_CREDENTIAL_MODE`, `ERP_TOKEN_TTL_SECONDS`, `ERP_MAX_CONCURRENCY` (5), `TZ_DISPLAY` (Asia/Kolkata), `ADMIN_TELEGRAM_CHAT_ID` (worker-bot; where admin alerts go).
 
 ## 11. Authentication and sessions
 
