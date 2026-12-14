@@ -5,9 +5,9 @@ import { cx } from "@/lib/cx";
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   label: string;
-  helper?: string;
-  error?: string;
-  id?: string;
+  helper?: string | undefined;
+  error?: string | undefined;
+  id?: string | undefined;
   /** A control shown inside the input's right edge (the password toggle). */
   trailing?: ReactNode;
 }
