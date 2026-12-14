@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router";
 
-import { Banner, Skeleton } from "@/components";
+import { LoadError, Skeleton } from "@/components";
 import { useErpLink } from "@/features/attendance/queries";
 import { useMe } from "@/features/auth/session";
 
@@ -18,10 +18,7 @@ export function RequireAuth() {
   const me = useMe();
   const location = useLocation();
   if (me.isPending) return <Loading />;
-  if (me.isError)
-    return (
-      <Banner tone="error">Something went wrong. Please try again.</Banner>
-    );
+  if (me.isError) return <LoadError onRetry={me.refetch} />;
   if (me.data === null) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
@@ -41,10 +38,7 @@ export function RedirectIfSignedIn() {
 export function RequireLinked() {
   const link = useErpLink();
   if (link.isPending) return <Loading />;
-  if (link.isError)
-    return (
-      <Banner tone="error">Something went wrong. Please try again.</Banner>
-    );
+  if (link.isError) return <LoadError onRetry={link.refetch} />;
   if (!link.data.linked) return <Navigate to="/onboarding" replace />;
   return <Outlet />;
 }

@@ -7,6 +7,7 @@ export { type DateRange, DateRangePicker } from "./DateRangePicker";
 export { Dialog } from "./Dialog";
 export { EmptyState } from "./EmptyState";
 export { ErrorSummary } from "./ErrorSummary";
+export { LOAD_ERROR, LoadError } from "./LoadError";
 export { type Freshness, FreshnessBar } from "./FreshnessBar";
 export { ProgressBar } from "./ProgressBar";
 export { ResultsTable, toRecover } from "./ResultsTable";

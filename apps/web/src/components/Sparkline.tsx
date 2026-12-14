@@ -7,10 +7,18 @@ export interface SparklineProps {
   height?: number;
 }
 
-/** UI-UX §4.5, §7: inline SVG, no chart library; the target as a dashed line. */
+export const PAD_TENTHS = 20; // 2 percentage points above and below the data
+
+/** UI-UX §4.5, §7: inline SVG, no chart library; the target as a dashed line. The
+    vertical scale spans the data and the target with a little room, not 0–100%, so a
+    few points of change are visible. */
 export function Sparkline({ points, target, label, width = 240, height = 48 }: SparklineProps) {
   const step = points.length > 1 ? width / (points.length - 1) : 0;
-  const y = (tenths: number) => height - (tenths / 1000) * height;
+  const values = [...points.filter((p): p is number => p !== null), target * 10];
+  const lo = Math.max(0, Math.min(...values) - PAD_TENTHS);
+  const hi = Math.min(1000, Math.max(...values) + PAD_TENTHS);
+  const span = Math.max(1, hi - lo);
+  const y = (tenths: number) => height - ((tenths - lo) / span) * height;
   const segments: string[] = [];
   let current: string[] = [];
   points.forEach((p, i) => {

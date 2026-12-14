@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
-import { Banner, Button } from "@/components";
+import { Button, LoadError } from "@/components";
 import { ME_KEY } from "@/features/auth/session";
 
 export const TELEGRAM_POLL_MS = 3000;
@@ -43,7 +43,7 @@ export function TelegramConnect() {
   }, [deepLink.data]);
 
   if (deepLink.isError) {
-    return <Banner tone="error">Something went wrong. Please try again.</Banner>;
+    return <LoadError onRetry={deepLink.refetch} />;
   }
   if (expired) {
     return (

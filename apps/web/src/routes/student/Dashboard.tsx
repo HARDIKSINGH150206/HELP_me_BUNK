@@ -3,14 +3,16 @@ import { useState } from "react";
 
 import {
   Banner,
+  Button,
   EmptyState,
+  LoadError,
   FreshnessBar,
   Skeleton,
   SubjectCard,
   SubjectCardSkeleton,
   TodayStrip,
 } from "@/components";
-import { useAttendance, useToday } from "@/features/attendance/queries";
+import { useAttendance, useErpLink, useToday } from "@/features/attendance/queries";
 import { PasswordDialog } from "@/features/sync/PasswordDialog";
 import { useSync } from "@/features/sync/useSync";
 import { plural } from "@/lib/format";
@@ -22,13 +24,17 @@ export function Dashboard() {
   const attendance = useAttendance();
   const today = useToday();
   const sync = useSync(attendance.data);
+  const link = useErpLink();
+  // UI-UX §8 ERP_AUTH_INVALID: the ERP refused the stored password (ERP-10); a refresh
+  // with the new password re-links (A-49).
+  const relink = link.data?.status === "invalid";
   const [asking, setAsking] = useState(false);
 
   if (attendance.isError) {
     return (
       <>
         <h1 className="sr-only">Dashboard</h1>
-        <Banner tone="error">Something went wrong. Please try again.</Banner>
+        <LoadError onRetry={attendance.refetch} />
       </>
     );
   }
@@ -39,6 +45,23 @@ export function Dashboard() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">Dashboard</h1>
+      {relink ? (
+        <Banner
+          tone="error"
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setAsking(true);
+              }}
+            >
+              Re-link
+            </Button>
+          }
+        >
+          Your ERP password has changed. Re-link your ERP account.
+        </Banner>
+      ) : null}
       {sync.state ? (
         <FreshnessBar
           state={sync.state}
