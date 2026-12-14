@@ -125,7 +125,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P6-01 | `TelegramClient`, `Update` models, webhook route (secret, private chats, dedup), `worker-bot`, `setWebhook` command | P2-04 | BOT-03, BOT-04 | 1 | Todo |
+| P6-01 | `TelegramClient`, `Update` models, webhook route (secret, private chats, dedup), `worker-bot`, `setWebhook` command | P2-04 | BOT-03, BOT-04 | 1 | Done: `bot/client.py`, `bot/models.py`, `api/telegram.py`, `jobs/bot.py` (`handle_update`), `scripts/telegram_webhook.py`; A-58 |
 | P6-02 | Linking: `POST/DELETE /telegram/link`, `/start <code>`, unlinked-chat replies, bot activity days | P6-01, P3-03 | BOT-01, BOT-02, BOT-12, OPS-04 (bot) | 0.5 | Todo |
 | P6-03 | Commands, templates (UI-UX §6), persistent menu, inline keyboards, callbacks: `/status`, `/today`, `/bunk`, `/plan`, `/semester`, `/sync`, `/settings`, `/help`. [token_only] Calls `sync_jobs.request_auto_sync(trigger="bot_open")` (SYNC-10, A-50) | P6-02, P5-01…03 | BOT-05…10, BOT-17, BOT-19 | 2.5 | Todo |
 | P6-04 | Free-text parser with table-driven tests | P6-03 | BOT-11 | 1 | Todo |

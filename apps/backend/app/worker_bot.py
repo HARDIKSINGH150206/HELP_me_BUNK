@@ -1,8 +1,8 @@
 """worker-bot entrypoint: `arq app.worker_bot.WorkerSettings` (ARCHITECTURE §2).
 
-Consumes the `default` queue: email (P3-04) and the maintenance jobs the
-scheduler enqueues, `expire_stuck_jobs` and `retention_cleanup` (P4-08); bot
-replies, alerts and briefings arrive with P6-01. Settings are read at import, so a
+Consumes the `default` queue: email (P3-04), the maintenance jobs the scheduler
+enqueues, `expire_stuck_jobs` and `retention_cleanup` (P4-08), and Telegram
+updates the api queues from the webhook, `handle_update` (P6-01). Settings are read at import, so a
 missing or placeholder value stops the worker at startup (SRS SEC-01).
 """
 
@@ -12,10 +12,12 @@ from arq.connections import RedisSettings
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.bot.client import TelegramClient, make_http_client
 from app.core.config import WorkerBotSettings
 from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer, parse_smtp_url
 from app.core.queue import DEFAULT_QUEUE
+from app.jobs.bot import handle_update
 from app.jobs.email import send_password_reset
 from app.jobs.maintenance import expire_stuck_jobs, retention_cleanup
 
@@ -30,15 +32,23 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["app_redis"] = Redis.from_url(settings.REDIS_URL, decode_responses=True)
     ctx["mailer"] = SmtpMailer(parse_smtp_url(settings.SMTP_URL), settings.MAIL_FROM)
     ctx["app_origin"] = settings.APP_ORIGIN
+    ctx["telegram_http"] = http = make_http_client()
+    ctx["telegram"] = TelegramClient(http, settings.TELEGRAM_BOT_TOKEN)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
     await ctx["engine"].dispose()
     await ctx["app_redis"].aclose()
+    await ctx["telegram_http"].aclose()
 
 
 class WorkerSettings:
-    functions: ClassVar[list[Any]] = [send_password_reset, expire_stuck_jobs, retention_cleanup]
+    functions: ClassVar[list[Any]] = [
+        send_password_reset,
+        expire_stuck_jobs,
+        retention_cleanup,
+        handle_update,
+    ]
     queue_name = DEFAULT_QUEUE
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)
     on_startup = startup

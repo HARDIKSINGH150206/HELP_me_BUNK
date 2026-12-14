@@ -154,7 +154,7 @@ services:
       ERP_MAX_CONCURRENCY: ${ERP_MAX_CONCURRENCY:-5}
     command: ["uv", "run", "--no-sync", "arq", "app.worker_erp.WorkerSettings"]
 
-  # Email jobs only until P6-01 adds the bot (DECISIONS A-40). Restart it after
+  # Email, maintenance and Telegram update jobs (A-40, P6-01). Restart it after
   # changing job code: arq doesn't reload.
   worker-bot:
     <<: *backend
@@ -165,7 +165,7 @@ services:
     environment:
       <<: *common-env
       APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN in .env}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env (make env-dev)}
       SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env (make env-dev)}
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env (make env-dev)}
       ADMIN_TELEGRAM_CHAT_ID: ${ADMIN_TELEGRAM_CHAT_ID:-}
