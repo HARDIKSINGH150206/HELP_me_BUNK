@@ -77,6 +77,11 @@ export function Settings() {
           <dt className="text-text-muted">Email</dt>
           <dd>{me.data.email}</dd>
         </dl>
+        {me.data.is_admin ? (
+          <Link to="/admin" className="text-small text-primary underline">
+            Admin page
+          </Link>
+        ) : null}
       </Section>
       <Target value={me.data.target_pct} />
       <Erp />
