@@ -104,8 +104,8 @@ async def test_help(chat: Any, engine: AsyncEngine, redis: Redis) -> None:  # BO
 
 async def test_commands_not_built_yet_are_not_understood(
     chat: Any, engine: AsyncEngine, redis: Redis
-) -> None:  # BOT-05 (/bunk, /plan, /sync, /settings arrive in the next P6-03 parts)
-    for text in ("/bunk", "🗓 Plan", "/nonsense", "can I bunk OS"):
+) -> None:  # BOT-05 (/sync and /settings arrive in P6-03 part 3, free text in P6-04)
+    for text in ("/sync", "🔄 Sync", "/settings", "/nonsense", "can I bunk OS"):
         assert await texts(engine, redis, text) == [templates.not_understood()]
 
 
