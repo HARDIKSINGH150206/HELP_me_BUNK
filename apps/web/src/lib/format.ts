@@ -82,3 +82,15 @@ export function dayLabel(day: string): string {
 export function dateIst(iso: string): string {
   return todayIst(new Date(iso));
 }
+
+/** `2026-10-05` → `5 Oct` (UI-UX §9 "Pick dates between 1 Aug and 15 Dec."). */
+export function dayMonth(day: string): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
+}
+
+/** Days from `from` to `to`, both included (date arithmetic, not attendance). */
+export function daysInclusive(from: string, to: string): number {
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
+}
