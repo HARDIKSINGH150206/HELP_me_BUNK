@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from app.api import admin, attendance, auth, calendar, erp, health, me, sync
+from app.api import admin, attendance, auth, calendar, erp, health, me, sync, telegram
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import RequestIdMiddleware, configure_logging
@@ -17,7 +17,7 @@ from app.db.engine import dispose_engine
 
 API_PREFIX = "/api/v1"
 TITLE = "HELP-me-BUNK API"
-ROUTERS = (health, auth, me, erp, sync, attendance, calendar, admin)
+ROUTERS = (health, auth, me, erp, sync, attendance, calendar, telegram, admin)
 # Exempt from the Origin check: Telegram sends no Origin; the route checks its secret (A-38).
 ORIGIN_EXEMPT = (f"{API_PREFIX}/telegram/webhook",)
 

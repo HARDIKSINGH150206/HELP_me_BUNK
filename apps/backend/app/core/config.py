@@ -111,9 +111,11 @@ class WorkerErpSettings(CommonSettings):
 
 
 class WorkerBotSettings(CommonSettings):
-    """Settings for worker-bot. Email only for now (P3-04); P6-01 adds the Telegram ones."""
+    """Settings for worker-bot: email (P3-04) and the Telegram bot (P6-01). No webhook
+    secret: only the api checks incoming updates."""
 
-    APP_ORIGIN: Required  # reset links point at the web app
+    APP_ORIGIN: Required  # reset links and bot replies point at the web app
+    TELEGRAM_BOT_TOKEN: Required
     SMTP_URL: Required
     MAIL_FROM: Required
 

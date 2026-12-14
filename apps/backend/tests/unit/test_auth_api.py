@@ -129,9 +129,11 @@ async def test_reads_need_no_origin(client: httpx.AsyncClient) -> None:  # AUTH-
 
 
 async def test_telegram_webhook_is_exempt(client: httpx.AsyncClient) -> None:  # AUTH-11, BOT-03
-    # The route arrives in P6-01; here it only must not be stopped by the Origin check.
-    resp = await client.post("/api/v1/telegram/webhook")
-    assert resp.status_code == 404
+    # No Origin header, as Telegram sends: the route's own secret check answers, not the
+    # Origin check. An authentic but unreadable body is a 200 and touches no Redis.
+    headers = {"X-Telegram-Bot-Api-Secret-Token": FAKE_ENV["TELEGRAM_WEBHOOK_SECRET"]}
+    resp = await client.post("/api/v1/telegram/webhook", json={}, headers=headers)
+    assert resp.status_code == 200
 
 
 async def test_protected_route_needs_a_session(client: httpx.AsyncClient) -> None:  # AUTHZ-01

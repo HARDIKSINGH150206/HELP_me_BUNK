@@ -2,7 +2,7 @@
 # so nothing passes silently. Replace each stub in the task named.
 
 .DEFAULT_GOAL := help
-.PHONY: help env-dev dev dev-down test test-backend test-integration test-web lint lint-backend lint-web types migrate keys openapi
+.PHONY: help env-dev dev dev-down test test-backend test-integration test-web lint lint-backend lint-web types migrate keys openapi telegram-webhook
 
 define not_yet
 	@echo "make $@: added in $(1) (docs/DEVELOPMENT-PLAN.md)" >&2; exit 1
@@ -55,6 +55,9 @@ types: openapi ## Regenerate apps/web/src/api/schema.d.ts from the exported sche
 
 migrate: ## alembic upgrade head (dev database, inside the running dev stack)
 	$(COMPOSE) exec api uv run --no-sync alembic upgrade head
+
+telegram-webhook: ## setWebhook for APP_ORIGIN (inside the api container; ARGS=info or ARGS=delete)
+	$(COMPOSE) exec api uv run --no-sync python -m scripts.telegram_webhook $(ARGS)
 
 keys: ## Generate a sealed-box key pair (prints both keys)
 	cd apps/backend && uv run python -m scripts.keys
