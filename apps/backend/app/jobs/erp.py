@@ -31,6 +31,9 @@ import structlog
 from arq import Retry
 from redis.asyncio import Redis
 
+from app.bot.quiet import release_at
+from app.core import clock
+from app.core.queue import DEFAULT_QUEUE
 from app.core.redis import reply
 from app.erp.errors import (
     CircuitOpen,
@@ -121,14 +124,34 @@ async def sync_user(ctx: dict[str, Any], job_id: str, user_id: str) -> None:
     """Sync a linked user (SYNC-04, SYNC-05).
 
     A 401 here can only come from a [stored] background login, so it marks the
-    link `invalid` (ERP-10). The alert transitions it returns are sent from P6-05.
+    link `invalid` (ERP-10). Subjects that entered BELOW or EDGE are alerted
+    through worker-bot (BOT-15, P6-05).
     """
     uid = uuid.UUID(user_id)
 
     async def body(_kind: str) -> None:
-        await sync.sync(ctx["sessions"], ctx["creds"], ctx["client"], uid)
+        result = await sync.sync(ctx["sessions"], ctx["creds"], ctx["client"], uid)
+        await queue_alerts(ctx.get("redis"), uid, result)
 
     await _run(ctx, uuid.UUID(job_id), uid, SYNC_BACKOFF_S, body, invalidate_on_401=True)
+
+
+async def queue_alerts(queue: Any, user_id: uuid.UUID, result: sync.SyncResult) -> None:
+    """Queue the BOT-15 alerts for worker-bot (`send_alerts`), held until 07:00 IST
+    during quiet hours (BOT-20). Never raises: the sync is already stored."""
+    if queue is None or not result.alerts:
+        return
+    try:
+        await queue.enqueue_job(
+            "send_alerts",
+            str(user_id),
+            [[str(a.subject_id), a.status.value] for a in result.alerts],
+            _job_id=f"alerts:{user_id}:{int(result.synced_at.timestamp())}",
+            _queue_name=DEFAULT_QUEUE,
+            _defer_until=release_at(clock.now_ist()),
+        )
+    except Exception as exc:
+        log.warning("alerts_enqueue_failed", error_type=type(exc).__name__)
 
 
 async def _run(

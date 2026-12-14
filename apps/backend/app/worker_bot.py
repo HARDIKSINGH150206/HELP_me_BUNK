@@ -3,7 +3,9 @@
 Consumes the `default` queue: email (P3-04), the maintenance jobs the scheduler
 enqueues, `expire_stuck_jobs` and `retention_cleanup` (P4-08), and Telegram
 updates the api queues from the webhook, `handle_update` (P6-01), and the
-follow-up for syncs the bot started, `notify_sync_done` (P6-03). Settings are read at import, so a
+follow-up for syncs the bot started, `notify_sync_done` (P6-03), and the
+alerts and morning briefings, `send_alerts`, `send_briefings`, `send_briefing`
+(P6-05). Settings are read at import, so a
 missing or placeholder value stops the worker at startup (SRS SEC-01).
 """
 
@@ -18,7 +20,13 @@ from app.core.config import WorkerBotSettings
 from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer, parse_smtp_url
 from app.core.queue import DEFAULT_QUEUE
-from app.jobs.bot import handle_update, notify_sync_done
+from app.jobs.bot import (
+    handle_update,
+    notify_sync_done,
+    send_alerts,
+    send_briefing,
+    send_briefings,
+)
 from app.jobs.email import send_password_reset
 from app.jobs.maintenance import expire_stuck_jobs, retention_cleanup
 
@@ -52,6 +60,9 @@ class WorkerSettings:
         retention_cleanup,
         handle_update,
         notify_sync_done,
+        send_alerts,
+        send_briefings,
+        send_briefing,
     ]
     queue_name = DEFAULT_QUEUE
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)

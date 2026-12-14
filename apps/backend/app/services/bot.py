@@ -196,8 +196,13 @@ async def handle(ctx: BotContext, update: Update) -> None:
     if update.callback_query is not None:
         await _callback(ctx, update.callback_query, chat.id)
         return
+    if update.my_chat_member is not None:
+        blocked = update.my_chat_member.blocked  # the student blocked or unblocked the bot
+        if blocked is not None:
+            await telegram_link.set_active(ctx.db, chat.id, not blocked)
+        return
     if update.message is None:
-        return  # my_chat_member: P6-05 (BOT-20)
+        return
 
     command, arg = command_of(update.message.text or "")
     if command == "/start" and arg:
@@ -214,6 +219,7 @@ async def handle(ctx: BotContext, update: Update) -> None:
         await ctx.telegram.send_message(chat.id, templates.unlinked(ctx.web_url))
         return
     await activity.record_bot_activity(ctx.db, ctx.redis, user_id, ctx.tz)  # OPS-04
+    await telegram_link.set_active(ctx.db, chat.id, True)  # writing to us means unblocked
 
     reply = COMMANDS.get(command) if command is not None else None
     if command is None:

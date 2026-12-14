@@ -41,11 +41,26 @@ class CallbackQuery(_Model):
     data: str | None = None
 
 
+class ChatMember(_Model):
+    status: str  # "kicked" when the user blocked the bot, "member" when they unblocked it
+
+
 class ChatMemberUpdated(_Model):
-    """`my_chat_member`: the bot was blocked or unblocked in a chat (BOT-20, P6-05)."""
+    """`my_chat_member`: the bot was blocked or unblocked in a chat (P6-05)."""
 
     chat: Chat
     date: int
+    new_chat_member: ChatMember | None = None
+
+    @property
+    def blocked(self) -> bool | None:
+        """True if the user blocked the bot, False if they unblocked it, else None."""
+        status = self.new_chat_member.status if self.new_chat_member is not None else None
+        if status in ("kicked", "left"):
+            return True
+        if status == "member":
+            return False
+        return None
 
 
 UpdateKind = Literal["message", "callback_query", "my_chat_member", "other"]
