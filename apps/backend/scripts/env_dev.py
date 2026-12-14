@@ -43,6 +43,8 @@ FILLERS: dict[str, Callable[[], str]] = {
     # Empty turns Sentry off in dev (app/core/config.py).
     "SENTRY_DSN_API": lambda: "",
     "SENTRY_DSN_WEB": lambda: "",
+    # Empty turns admin alerts off in dev (A-79).
+    "ADMIN_TELEGRAM_CHAT_ID": lambda: "",
 }
 KEY_PAIR = ("ERP_SEAL_PUBLIC_KEY", "ERP_SEAL_PRIVATE_KEY")
 # infra/docker-compose.yml puts these into DATABASE_URL unencoded.

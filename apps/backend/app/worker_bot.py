@@ -22,6 +22,7 @@ from app.core.mail import SmtpMailer, parse_smtp_url
 from app.core.monitoring import init_sentry
 from app.core.queue import DEFAULT_QUEUE
 from app.jobs.bot import (
+    check_admin_alerts,
     handle_update,
     notify_sync_done,
     send_alerts,
@@ -45,6 +46,9 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["app_origin"] = settings.APP_ORIGIN
     ctx["tz"] = settings.TZ_DISPLAY
     ctx["mode"] = settings.ERP_CREDENTIAL_MODE
+    ctx["admin_chat_id"] = (
+        int(settings.ADMIN_TELEGRAM_CHAT_ID) if settings.ADMIN_TELEGRAM_CHAT_ID else None
+    )
     ctx["telegram_http"] = http = make_http_client()
     ctx["telegram"] = TelegramClient(http, settings.TELEGRAM_BOT_TOKEN)
 
@@ -65,6 +69,7 @@ class WorkerSettings:
         send_alerts,
         send_briefings,
         send_briefing,
+        check_admin_alerts,
     ]
     queue_name = DEFAULT_QUEUE
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)

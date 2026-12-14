@@ -8,6 +8,7 @@ enqueues it, and never runs it (ARCHITECTURE §3; A-50).
 - Every minute: `expire_stuck_jobs` goes to `default`.
 - 03:00 daily: `retention_cleanup` goes to `default` (OPS-03).
 - 07:30 daily: `send_briefings` goes to `default`; worker-bot fans it out (BOT-16).
+- Every minute: `check_admin_alerts` goes to `default` (ARCHITECTURE §15; A-79).
 
 The maintenance jobs get one Arq job id per run, so a restart can't queue a
 run twice. No keys and no ERP URLs. Settings are read at import, so a missing
@@ -66,6 +67,11 @@ async def enqueue_retention_cleanup(ctx: dict[str, Any]) -> None:
     await _enqueue_default(ctx["redis"], "retention_cleanup", clock.today_ist().isoformat())
 
 
+async def enqueue_admin_alerts(ctx: dict[str, Any]) -> None:
+    run = datetime.fromtimestamp(clock.now(), IST).strftime("%Y%m%dT%H%M")
+    await _enqueue_default(ctx["redis"], "check_admin_alerts", run)
+
+
 async def enqueue_briefings(ctx: dict[str, Any]) -> None:
     await _enqueue_default(ctx["redis"], "send_briefings", clock.today_ist().isoformat())
 
@@ -77,6 +83,7 @@ class WorkerSettings:
         cron(enqueue_expire_stuck_jobs),  # every minute
         cron(enqueue_retention_cleanup, hour=3, minute=0),
         cron(enqueue_briefings, hour=7, minute=30),  # BOT-16
+        cron(enqueue_admin_alerts),  # every minute (A-79)
     ]
     queue_name = CRON_QUEUE
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL)

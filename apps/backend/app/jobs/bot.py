@@ -18,10 +18,15 @@ from arq import Retry
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.client import TelegramBlocked, TelegramRateLimited, TelegramUnavailable
+from app.bot.client import (
+    TelegramBlocked,
+    TelegramError,
+    TelegramRateLimited,
+    TelegramUnavailable,
+)
 from app.bot.models import Update
 from app.core import clock
-from app.services import bot, bot_push, bot_sync, telegram_link
+from app.services import admin_alerts, bot, bot_push, bot_sync, telegram_link
 from app.services.bot_context import BotContext
 
 log = structlog.get_logger()
@@ -111,3 +116,23 @@ async def send_briefings(ctx: dict[str, Any]) -> None:
 
 async def send_briefing(ctx: dict[str, Any], user_id: str) -> None:
     await _push(ctx, lambda c: bot_push.send_briefing(c, uuid.UUID(user_id)))
+
+
+async def check_admin_alerts(ctx: dict[str, Any]) -> None:
+    """Queued every minute by the scheduler (ARCHITECTURE §15; A-79). Off without
+    ADMIN_TELEGRAM_CHAT_ID. Telegram failures are logged, never retried: the next
+    minute checks again."""
+    chat_id: int | None = ctx.get("admin_chat_id")
+    if chat_id is None:
+        return
+    redis = ctx["app_redis"]
+    async with AsyncSession(ctx["engine"], expire_on_commit=False) as db:
+        alerts = await admin_alerts.due(db, redis)
+    for alert in alerts:
+        if not await admin_alerts.claim(redis, alert):
+            continue
+        try:
+            await ctx["telegram"].send_message(chat_id, alert.text)
+            log.warning("admin_alert_sent", kind=alert.kind)
+        except TelegramError:
+            log.error("admin_alert_failed", kind=alert.kind)
