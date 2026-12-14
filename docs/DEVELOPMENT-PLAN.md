@@ -152,7 +152,7 @@ Do P9-01 (provisioning staging and production) at the start of this phase; P8-05
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
 | P8-01 | Nginx config: TLS, HSTS, CSP, headers, `limit_req`, body size, SPA routing; production compose | P2-04 | SEC-03, AUTH-07 | 1 | Todo |
-| P8-02 | Log-redaction test (full link + sync + bot flow, scan all output) | P4-09, P6-03 | SEC-04 | 0.5 | Todo |
+| P8-02 | Log-redaction test (full link + sync + bot flow, scan all output) | P4-09, P6-03 | SEC-04 | 0.5 | Done: `tests/integration/test_log_redaction.py` (full link, sync and bot flow; verified with a planted leak); A-75 |
 | P8-03 | Sentry in api, workers, web with scrubbing; admin alerts via bot; uptime monitor | P6-01 | ARCH §15 | 1 | Todo |
 | P8-04 | Playwright E2E: register → onboarding → dashboard → plan → settings → delete account | P7-08 | — | 1.5 | Todo |
 | P8-05 | k6 load tests and ERP failure drills on staging with mock ERP | P8-01, P9-01 | PERF-01…04 | 1.5 | Todo |
