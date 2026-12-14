@@ -1,0 +1,129 @@
+# Production on one VPS (ARCHITECTURE §14; P8-01; A-80). Postgres is managed (D-05).
+#   docker compose -f infra/docker-compose.prod.yml --env-file /srv/helpmebunk/.env up -d
+# Only Nginx is published (80, 443). Every service gets only its own settings
+# (hard rule 4: the ERP private key and ERP URLs reach worker-erp only).
+
+name: helpmebunk-prod
+
+x-backend: &backend
+  image: ${BACKEND_IMAGE:?set BACKEND_IMAGE, e.g. ghcr.io/<owner>/<repo>-backend:<tag>}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    redis:
+      condition: service_healthy
+
+x-common-env: &common-env
+  APP_ENV: ${APP_ENV:-production}
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (managed Postgres, TLS)}
+  REDIS_URL: redis://redis:6379/0
+  TZ_DISPLAY: Asia/Kolkata
+  SENTRY_DSN_API: ${SENTRY_DSN_API:?set SENTRY_DSN_API}
+
+services:
+  nginx:
+    image: ${NGINX_IMAGE:?set NGINX_IMAGE, e.g. ghcr.io/<owner>/<repo>-nginx:<tag>}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp", "/etc/nginx/conf.d:uid=101,gid=101"] # the nginx user writes the filled templates
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+      SENTRY_CONNECT_SRC: ${SENTRY_CONNECT_SRC:-}
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 128m
+
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    # First certificate: see docs/RUNBOOK.md. Then renew twice a day; Nginx reloads
+    # on the next restart (or `docker compose exec nginx nginx -s reload`).
+    entrypoint: ["sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+
+  api:
+    <<: *backend
+    environment:
+      <<: *common-env
+      APP_ORIGIN: https://${DOMAIN:?set DOMAIN}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
+      AUDIT_IP_SALT: ${AUDIT_IP_SALT:?set AUDIT_IP_SALT}
+      ERP_SEAL_PUBLIC_KEY: ${ERP_SEAL_PUBLIC_KEY:?set ERP_SEAL_PUBLIC_KEY}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:?set TELEGRAM_WEBHOOK_SECRET}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:?set TELEGRAM_BOT_USERNAME}
+      ERP_CREDENTIAL_MODE: ${ERP_CREDENTIAL_MODE:?set ERP_CREDENTIAL_MODE}
+    # Trust X-Forwarded-For from Nginx only; the api isn't published, so only Nginx can
+    # reach it (A-80).
+    command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000",
+              "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    mem_limit: 512m
+
+  worker-erp:
+    <<: *backend
+    environment:
+      <<: *common-env
+      APP_ORIGIN: https://${DOMAIN:?set DOMAIN}
+      ERP_SEAL_PRIVATE_KEY: ${ERP_SEAL_PRIVATE_KEY:?set ERP_SEAL_PRIVATE_KEY}
+      ERP_AUTH_URL: ${ERP_AUTH_URL:?set ERP_AUTH_URL}
+      ERP_API_URL: ${ERP_API_URL:?set ERP_API_URL}
+      ERP_CREDENTIAL_MODE: ${ERP_CREDENTIAL_MODE:?set ERP_CREDENTIAL_MODE}
+      ERP_TOKEN_TTL_SECONDS: ${ERP_TOKEN_TTL_SECONDS:?set ERP_TOKEN_TTL_SECONDS (P1-06)}
+      ERP_MAX_CONCURRENCY: ${ERP_MAX_CONCURRENCY:-5}
+    command: ["arq", "app.worker_erp.WorkerSettings"]
+    healthcheck: { disable: true }
+    mem_limit: 256m
+
+  worker-bot:
+    <<: *backend
+    environment:
+      <<: *common-env
+      APP_ORIGIN: https://${DOMAIN:?set DOMAIN}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
+      ERP_CREDENTIAL_MODE: ${ERP_CREDENTIAL_MODE:?set ERP_CREDENTIAL_MODE}
+      SMTP_URL: ${SMTP_URL:?set SMTP_URL (D-06)}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
+      ADMIN_TELEGRAM_CHAT_ID: ${ADMIN_TELEGRAM_CHAT_ID:-}
+    command: ["arq", "app.worker_bot.WorkerSettings"]
+    healthcheck: { disable: true }
+    mem_limit: 256m
+
+  scheduler:
+    <<: *backend
+    environment:
+      <<: *common-env
+      ERP_CREDENTIAL_MODE: ${ERP_CREDENTIAL_MODE:?set ERP_CREDENTIAL_MODE}
+    command: ["arq", "app.scheduler.WorkerSettings"]
+    healthcheck: { disable: true }
+    deploy: { replicas: 1 } # exactly one (ARCHITECTURE §14)
+    mem_limit: 128m
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 300m
+
+volumes:
+  redisdata:
+  letsencrypt:
+  certbot-www:
