@@ -1,44 +1,33 @@
-"""What worker-bot does with an update (SRS BOT-02, BOT-05, BOT-12, OPS-04; ARCHITECTURE §8.3).
+"""What worker-bot does with an update (SRS BOT-02, BOT-05, BOT-10, BOT-12, BOT-19,
+OPS-04, SYNC-10; ARCHITECTURE §8.3).
 
 `/start <code>` links the chat (P6-02); an unlinked chat gets only the link
-message (BOT-12). A linked chat's command or menu button is answered by
-`services/bot_replies.py`, every reply carrying the persistent menu (BOT-05),
-and its first message of the day records bot activity (OPS-04).
-
-P6-03: `/status`, `/today`, `/semester`, `/help` (part 1), `/bunk`, `/plan`
-and their inline buttons (part 2). `/sync` and `/settings` come in part 3;
-until then they get the not-understood reply, as free text does until P6-04,
-except a typed date range, which is the answer to /plan's "Pick dates".
+message (BOT-12). A linked chat's command, menu button or inline button is
+answered by `bot_replies` (status, today, semester), `bot_plan` (bunk, plan)
+or `bot_sync` (sync, settings), every plain reply carrying the persistent menu
+(BOT-05); its first message of the day records bot activity (OPS-04). Data
+replies also start the [token_only] `bot_open` auto-sync when the data is over
+2 hours old (SYNC-10). Free text is P6-04; until then only a typed date range
+(the answer to /plan's "Pick dates") is understood.
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from uuid import UUID
 
 import structlog
-from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import dates, templates
-from app.bot.client import TelegramClient, TelegramError
+from app.bot.client import TelegramError
 from app.bot.models import CallbackQuery, Update
 from app.core import clock
-from app.services import activity, bot_plan, bot_replies, telegram_link
+from app.services import activity, bot_plan, bot_replies, bot_sync, telegram_link
+from app.services.bot_context import BotContext as BotContext
 from app.services.bot_plan import Out
 
 log = structlog.get_logger()
 
-
-@dataclass(frozen=True)
-class BotContext:
-    db: AsyncSession
-    redis: Redis
-    telegram: TelegramClient
-    web_url: str
-    tz: str
-
-
-Reply = Callable[[BotContext, UUID, str], Awaitable[list[Out]]]
+# ctx, user, argument, chat
+Reply = Callable[[BotContext, UUID, str, int], Awaitable[list[Out]]]
 
 
 def split_command(text: str) -> tuple[str | None, str]:
@@ -60,32 +49,40 @@ def _texts(texts: list[str]) -> list[Out]:
     return [Out(text) for text in texts]
 
 
-async def _help(_ctx: BotContext, _user_id: UUID, _arg: str) -> list[Out]:
+async def _help(_ctx: BotContext, _user_id: UUID, _arg: str, _chat: int) -> list[Out]:
     return [Out(templates.help_text())]
 
 
-async def _already_linked(_ctx: BotContext, _user_id: UUID, _arg: str) -> list[Out]:
+async def _already_linked(_ctx: BotContext, _user_id: UUID, _arg: str, _chat: int) -> list[Out]:
     return [Out(templates.already_linked())]
 
 
-async def _status(ctx: BotContext, user_id: UUID, _arg: str) -> list[Out]:
+async def _status(ctx: BotContext, user_id: UUID, _arg: str, _chat: int) -> list[Out]:
     return _texts(await bot_replies.status(ctx.db, user_id, ctx.web_url))
 
 
-async def _today(ctx: BotContext, user_id: UUID, _arg: str) -> list[Out]:
+async def _today(ctx: BotContext, user_id: UUID, _arg: str, _chat: int) -> list[Out]:
     return _texts(await bot_replies.today(ctx.db, user_id, ctx.web_url))
 
 
-async def _semester(ctx: BotContext, user_id: UUID, _arg: str) -> list[Out]:
+async def _semester(ctx: BotContext, user_id: UUID, _arg: str, _chat: int) -> list[Out]:
     return _texts(await bot_replies.semester(ctx.db, user_id, ctx.web_url))
 
 
-async def _bunk(ctx: BotContext, user_id: UUID, arg: str) -> list[Out]:
+async def _bunk(ctx: BotContext, user_id: UUID, arg: str, _chat: int) -> list[Out]:
     return await bot_plan.bunk_command(ctx.db, user_id, ctx.web_url, arg)
 
 
-async def _plan(ctx: BotContext, user_id: UUID, arg: str) -> list[Out]:
+async def _plan(ctx: BotContext, user_id: UUID, arg: str, _chat: int) -> list[Out]:
     return await bot_plan.plan_command(ctx.db, user_id, ctx.web_url, arg)
+
+
+async def _sync(ctx: BotContext, user_id: UUID, _arg: str, chat: int) -> list[Out]:
+    return await bot_sync.sync_command(ctx, user_id, chat)
+
+
+async def _settings(ctx: BotContext, user_id: UUID, _arg: str, _chat: int) -> list[Out]:
+    return await bot_sync.settings_command(ctx, user_id)
 
 
 COMMANDS: dict[str, Reply] = {
@@ -96,7 +93,11 @@ COMMANDS: dict[str, Reply] = {
     "/semester": _semester,
     "/bunk": _bunk,
     "/plan": _plan,
+    "/sync": _sync,
+    "/settings": _settings,
 }
+# Replies built from attendance data: these start the bot_open auto-sync (SYNC-10).
+DATA_COMMANDS = frozenset({"/status", "/today", "/semester", "/bunk", "/plan"})
 
 
 def _is_date_range(text: str) -> bool:
@@ -126,8 +127,14 @@ async def _safely(ctx: BotContext, what: str, build: Awaitable[list[Out]]) -> li
         return [Out(templates.internal_error())]
 
 
+async def _auto_sync(ctx: BotContext, user_id: UUID, chat_id: int) -> list[Out]:
+    """SYNC-10 before a data reply. Called first: it ends the session's transaction."""
+    return await _safely(ctx, "auto_sync", bot_sync.auto_sync(ctx, user_id, chat_id))
+
+
 async def _callback(ctx: BotContext, query: CallbackQuery, chat_id: int) -> None:
-    """Inline buttons (BOT-07, BOT-08). Buttons older than 24 hours expire (UI-UX §6.3)."""
+    """Inline buttons (BOT-07, BOT-08, BOT-10, BOT-19). Buttons older than 24 hours
+    expire (UI-UX §6.3)."""
     sent_at = query.message.date if query.message is not None else 0
     if clock.now() - sent_at > templates.BUTTON_TTL_S:
         await ctx.telegram.answer_callback_query(query.id, templates.button_expired())
@@ -139,8 +146,18 @@ async def _callback(ctx: BotContext, query: CallbackQuery, chat_id: int) -> None
         return
     await activity.record_bot_activity(ctx.db, ctx.redis, user_id, ctx.tz)
     data = query.data or ""
+
+    if data.startswith("set:"):  # BOT-19: edits the settings message in place
+        if query.message is not None:
+            await bot_sync.settings_callback(
+                ctx, user_id, chat_id, query.message.message_id, data[4:]
+            )
+        return
+
     build: Awaitable[list[Out]] | None = None
-    if data == "bkl":
+    if data == "st":
+        build = _status(ctx, user_id, "", chat_id)
+    elif data == "bkl":
         build = bot_plan.subject_picker(ctx.db, user_id, ctx.web_url)
     elif data.startswith("bk:") and (parsed := bot_plan.parse_bunk_data(data)) is not None:
         build = bot_plan.bunk_result(ctx.db, user_id, ctx.web_url, *parsed)
@@ -149,7 +166,9 @@ async def _callback(ctx: BotContext, query: CallbackQuery, chat_id: int) -> None
     if build is None:
         log.info("bot_callback_unknown")
         return
-    await _send(ctx, chat_id, await _safely(ctx, data.split(":", 1)[0], build))
+    syncing = await _auto_sync(ctx, user_id, chat_id)
+    replies = await _safely(ctx, data.split(":", 1)[0], build)
+    await _send(ctx, chat_id, replies + syncing)
 
 
 async def handle(ctx: BotContext, update: Update) -> None:
@@ -181,7 +200,9 @@ async def handle(ctx: BotContext, update: Update) -> None:
     reply = COMMANDS.get(command) if command is not None else None
     if reply is None and command is None and _is_date_range(arg):
         reply, command = _plan, "/plan"
-    if reply is None:
+    if reply is None or command is None:
         await _send(ctx, chat.id, [Out(templates.not_understood())])
         return
-    await _send(ctx, chat.id, await _safely(ctx, command or "", reply(ctx, user_id, arg)))
+    syncing = await _auto_sync(ctx, user_id, chat.id) if command in DATA_COMMANDS else []
+    replies = await _safely(ctx, command, reply(ctx, user_id, arg, chat.id))
+    await _send(ctx, chat.id, replies + syncing)

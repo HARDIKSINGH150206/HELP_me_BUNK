@@ -211,3 +211,88 @@ def pick_dates() -> str:
 def button_expired() -> str:
     """UI-UX §6.3."""
     return "This button has expired, tap Status"
+
+
+# --- /sync and its follow-up (BOT-10; UI-UX §6.2, §8; A-62) -------------------------------
+
+
+def syncing() -> str:
+    return "🔄 Syncing… I'll message you when it's done."
+
+
+def refresh_on_web(web_url: str) -> dict[str, Any]:
+    """The **Refresh on web** button (UI-UX §2.4, §8)."""
+    return {"inline_keyboard": [[{"text": "Refresh on web", "url": web_url}]]}
+
+
+def status_button() -> dict[str, Any]:
+    return inline([[("Status", "st")]])
+
+
+_ERP_DOWN = (
+    "The college ERP isn't responding. Showing your last saved data. We'll retry automatically."
+)
+FAILURES: Final = {
+    "ERP_SESSION_EXPIRED": "Your ERP session expired. Enter your ERP password to refresh.",
+    "ERP_UNAVAILABLE": _ERP_DOWN,
+    "CIRCUIT_OPEN": _ERP_DOWN,
+    "ERP_RATE_LIMITED": _ERP_DOWN,
+    "ERP_SCHEMA_CHANGED": (
+        "We couldn't read the ERP's data this time. Your saved data is unchanged, "
+        "and we've been alerted."
+    ),
+    "ERP_DATA_INVALID": (
+        "We couldn't read the ERP's data this time. Your saved data is unchanged, "
+        "and we've been alerted."
+    ),
+    "ERP_FORBIDDEN": "The ERP refused access. We've been alerted.",
+    "JOB_TIMEOUT": "That took too long. Please try again in a few minutes.",
+}
+
+
+def sync_failed(code: str | None, web_url: str) -> str:
+    """UI-UX §8, bot column, for a sync's error code."""
+    if code == "ERP_AUTH_INVALID":
+        return f"Your ERP password has changed. Re-link your ERP account. {esc(web_url)}"
+    return FAILURES.get(code or "", internal_error())
+
+
+def sync_done(time: str, changes: list[str]) -> str:
+    """`Updated 10:42 AM. Changed: OS 74.3% → 75.0%.` (UI-UX §6.2)."""
+    if not changes:
+        return f"Updated {time}. No changes."
+    return f"Updated {time}. Changed: {', '.join(changes)}."
+
+
+# --- /settings (BOT-19; UI-UX §6.2) ----------------------------------------------------------
+
+
+def settings_text(alerts_on: bool, briefing_on: bool) -> str:
+    on = {True: "on", False: "off"}
+    return f"Settings\n\nAlerts: {on[alerts_on]}\nMorning briefing (07:30): {on[briefing_on]}"
+
+
+def settings_keyboard(alerts_on: bool, briefing_on: bool) -> dict[str, Any]:
+    alerts = "Turn alerts off" if alerts_on else "Turn alerts on"
+    briefing = "Turn briefing off" if briefing_on else "Turn briefing on"
+    return inline(
+        [
+            [(alerts, "set:alerts"), (briefing, "set:brief")],
+            [("Disconnect Telegram", "set:disc")],
+        ]
+    )
+
+
+def disconnect_confirm() -> str:
+    return (
+        "Disconnect Telegram? You'll stop getting messages here until you connect again "
+        "from the web app."
+    )
+
+
+def disconnect_keyboard() -> dict[str, Any]:
+    return inline([[("Yes, disconnect", "set:disc:yes"), ("Cancel", "set:disc:no")]])
+
+
+def disconnected() -> str:
+    return "Disconnected. To connect again: web app → Settings → Connect Telegram."
