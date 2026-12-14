@@ -233,7 +233,11 @@ describe("guards", () => {
   });
 
   it("sends a signed-in student away from log in", async () => {
-    fakeApi({ "GET /api/v1/me": () => Response.json(ME) });
+    fakeApi({
+      "GET /api/v1/me": () => Response.json(ME),
+      "GET /api/v1/erp/link": async () =>
+        Response.json({ ...((await unlinked().json()) as object), linked: true }),
+    });
     renderAt("/login");
     await heading("Dashboard");
   });
