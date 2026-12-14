@@ -10,6 +10,7 @@ from app.api import admin, attendance, auth, calendar, erp, health, me, sync, te
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import RequestIdMiddleware, configure_logging
+from app.core.monitoring import init_sentry
 from app.core.origin import OriginCheckMiddleware
 from app.core.queue import close_queue
 from app.core.redis import close_redis
@@ -33,6 +34,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     settings = get_settings()  # fails here, at startup, on a missing or placeholder value
     configure_logging()
+    init_sentry(settings.SENTRY_DSN_API, settings.APP_ENV, "api")
 
     is_dev = settings.APP_ENV == "dev"
     app = FastAPI(

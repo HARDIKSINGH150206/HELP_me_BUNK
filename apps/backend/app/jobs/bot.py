@@ -29,7 +29,9 @@ log = structlog.get_logger()
 UNAVAILABLE_RETRY_S = 5
 
 
-async def handle_update(ctx: dict[str, Any], raw: dict[str, Any]) -> None:
+async def handle_update(
+    ctx: dict[str, Any], raw: dict[str, Any], received_at: float | None = None
+) -> None:
     try:
         update = Update.model_validate(raw)
     except ValidationError:
@@ -53,7 +55,9 @@ async def handle_update(ctx: dict[str, Any], raw: dict[str, Any]) -> None:
             async with AsyncSession(ctx["engine"], expire_on_commit=False) as db:
                 await telegram_link.set_active(db, chat.id, False)
         log.info("bot_chat_blocked", update_id=update.update_id)
-    log.info("bot_update_handled", update_id=update.update_id, kind=update.kind)
+    # PERF-02: webhook to replies sent, in ms (p95 < 3 s); no text, only the timing.
+    reply_ms = None if received_at is None else round((clock.now() - received_at) * 1000)
+    log.info("bot_update_handled", update_id=update.update_id, kind=update.kind, reply_ms=reply_ms)
 
 
 def _context(ctx: dict[str, Any], db: AsyncSession) -> BotContext:

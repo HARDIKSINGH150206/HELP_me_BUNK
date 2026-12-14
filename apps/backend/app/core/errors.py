@@ -8,6 +8,7 @@ are logged by type only; details go to Sentry once it is added (P8-03).
 
 from typing import Any
 
+import sentry_sdk
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -86,6 +87,8 @@ async def _http_error(request: Request, exc: Exception) -> JSONResponse:
 
 async def _unhandled(_request: Request, exc: Exception) -> JSONResponse:
     log.error("unhandled_exception", error_type=type(exc).__name__)
+    # Handled here, so Sentry wouldn't see it; report it (scrubbed, A-78). No-op when off.
+    sentry_sdk.capture_exception(exc)
     return error_response(500, "INTERNAL_ERROR", "Something went wrong. Please try again.")
 
 

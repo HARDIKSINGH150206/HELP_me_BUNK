@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import WorkerErpSettings
 from app.core.logging import configure_logging
+from app.core.monitoring import init_sentry
 from app.core.queue import ERP_QUEUE
 from app.erp.circuit import CircuitBreaker
 from app.erp.client import ErpClient, make_http_client, user_agent
@@ -42,6 +43,7 @@ def quiet_arq_call_log() -> None:
 async def startup(ctx: dict[str, Any]) -> None:
     quiet_arq_call_log()
     configure_logging()
+    init_sentry(settings.SENTRY_DSN_API, settings.APP_ENV, "worker-erp")
     ctx["engine"] = engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
     ctx["sessions"] = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     # arq keeps ctx["redis"] for itself; app code gets a decoding client.

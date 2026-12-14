@@ -27,6 +27,7 @@ from app.core import clock
 from app.core.clock import IST
 from app.core.config import SchedulerSettings
 from app.core.logging import configure_logging
+from app.core.monitoring import init_sentry
 from app.core.queue import CRON_QUEUE, DEFAULT_QUEUE
 from app.services import sync_jobs
 
@@ -36,6 +37,7 @@ log = structlog.get_logger()
 
 async def startup(ctx: dict[str, Any]) -> None:
     configure_logging()
+    init_sentry(settings.SENTRY_DSN_API, settings.APP_ENV, "scheduler")
     ctx["engine"] = engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
     ctx["sessions"] = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
