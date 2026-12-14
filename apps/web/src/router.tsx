@@ -8,10 +8,11 @@ import { RedirectIfSignedIn, RequireAuth, RequireLinked } from "@/routes/guards"
 import { Home } from "@/routes/Home";
 import { NotFound } from "@/routes/NotFound";
 import { Onboarding } from "@/routes/onboarding/Onboarding";
-import { Placeholder } from "@/routes/Placeholder";
+import { Privacy } from "@/routes/Privacy";
 import { RootLayout } from "@/routes/RootLayout";
 import { Dashboard } from "@/routes/student/Dashboard";
 import { Plan } from "@/routes/student/Plan";
+import { Settings } from "@/routes/student/Settings";
 import { SubjectDetail } from "@/routes/student/SubjectDetail";
 
 // The component gallery (P7-01) exists only in dev builds; Vite drops this branch,
@@ -39,6 +40,7 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: "forgot", element: <Forgot /> },
+      { path: "privacy", element: <Privacy /> },
       { path: "reset", element: <Reset /> },
       {
         element: <RequireAuth />,
@@ -50,7 +52,7 @@ export const routes: RouteObject[] = [
               { path: "dashboard", element: <Dashboard /> },
               { path: "subjects/:id", element: <SubjectDetail /> },
               { path: "plan", element: <Plan /> },
-              { path: "settings", element: <Placeholder title="Settings" /> },
+              { path: "settings", element: <Settings /> },
             ],
           },
         ],
