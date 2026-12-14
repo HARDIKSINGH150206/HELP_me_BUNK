@@ -9,9 +9,9 @@ export interface DateRangePickerProps {
   value: DateRange;
   onChange: (value: DateRange) => void;
   /** Semester bounds (UI-UX §7): earliest and latest allowed day. */
-  min?: string;
-  max?: string;
-  error?: string;
+  min?: string | undefined;
+  max?: string | undefined;
+  error?: string | undefined;
 }
 
 /** UI-UX §7: two native date inputs, limited to the semester. The API checks the

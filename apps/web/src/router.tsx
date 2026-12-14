@@ -11,6 +11,7 @@ import { Onboarding } from "@/routes/onboarding/Onboarding";
 import { Placeholder } from "@/routes/Placeholder";
 import { RootLayout } from "@/routes/RootLayout";
 import { Dashboard } from "@/routes/student/Dashboard";
+import { Plan } from "@/routes/student/Plan";
 import { SubjectDetail } from "@/routes/student/SubjectDetail";
 
 // The component gallery (P7-01) exists only in dev builds; Vite drops this branch,
@@ -48,7 +49,7 @@ export const routes: RouteObject[] = [
             children: [
               { path: "dashboard", element: <Dashboard /> },
               { path: "subjects/:id", element: <SubjectDetail /> },
-              { path: "plan", element: <Placeholder title="Plan" /> },
+              { path: "plan", element: <Plan /> },
               { path: "settings", element: <Placeholder title="Settings" /> },
             ],
           },

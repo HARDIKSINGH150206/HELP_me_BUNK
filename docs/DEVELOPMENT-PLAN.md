@@ -140,7 +140,7 @@ P3-01 depends only on P2-03 and is scheduled in week 2, because the calculator i
 | P7-02 | Auth screens: register, login, forgot, reset | P7-01, P3-03, P3-04 | §4.2, §9 | 1 | Done: `routes/auth/*`, `features/auth/*`, `RequireAuth` / `RedirectIfSignedIn`, `ErrorSummary`, `api/errors.ts`; A-67 |
 | P7-03 | Onboarding wizard (consent, link job progress, Telegram QR/deep link) | P7-02, P4-07, P6-02 | §4.3 | 1.5 | Done: `routes/onboarding/Onboarding.tsx`, `features/onboarding/*` (job polling, failure words); A-68 |
 | P7-04 | Dashboard + subject detail (freshness bar, today strip, cards, simulate, history sparkline) | P7-01, P5-01…03 | §4.4, §4.5 | 2.5 | Done: `routes/student/{Dashboard,SubjectDetail}.tsx`, `features/sync/{useSync,useJob,PasswordDialog}`, `features/attendance/queries.ts`, navigation, `RequireLinked`; A-69 |
-| P7-05 | Plan screen | P7-04, P5-02 | §4.6 | 1 | Todo |
+| P7-05 | Plan screen | P7-04, P5-02 | §4.6 | 1 | Done: `routes/student/Plan.tsx`, `features/plan/presets.ts`; A-70 |
 | P7-06 | Settings + privacy page | P7-01, P5-04 | §4.7, §4.8 | 1.5 | Todo |
 | P7-07 | Admin page: health and academic terms form | P7-01, P5-05, P5-07 | §4.9 | 1 | Todo |
 | P7-08 | All loading/empty/error/stale states (UI-UX §8), offline banner, axe pass | P7-03…07 | §8, §10 | 1.5 | Todo |
