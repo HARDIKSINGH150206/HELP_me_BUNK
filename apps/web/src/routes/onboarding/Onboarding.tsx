@@ -10,6 +10,7 @@ import {
   Button,
   Checkbox,
   ErrorSummary,
+  LoadError,
   PasswordField,
   Skeleton,
   StepIndicator,
@@ -52,7 +53,7 @@ export function Onboarding() {
     if (finished) void navigate("/dashboard", { replace: true });
   }, [finished, navigate]);
 
-  if (link.isError) return <Banner tone="error">Something went wrong. Please try again.</Banner>;
+  if (link.isError) return <LoadError onRetry={link.refetch} />;
   if (step === null || !link.data) {
     return (
       <div aria-busy="true" aria-label="Loading" className="flex flex-col gap-3">

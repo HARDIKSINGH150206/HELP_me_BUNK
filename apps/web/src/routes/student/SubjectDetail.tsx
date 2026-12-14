@@ -7,8 +7,8 @@ import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import type { Simulated, Subject } from "@/api/types";
 import {
-  Banner,
   EmptyState,
+  LoadError,
   Skeleton,
   Sparkline,
   StatusChip,
@@ -43,7 +43,7 @@ export function SubjectDetail() {
 
   if (attendance.isError) {
     return (
-      <Banner tone="error">Something went wrong. Please try again.</Banner>
+      <LoadError onRetry={attendance.refetch} />
     );
   }
   if (!attendance.data) {

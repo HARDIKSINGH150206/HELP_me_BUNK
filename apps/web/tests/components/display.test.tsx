@@ -135,3 +135,15 @@ describe("StepIndicator (UI-UX §4.3)", () => {
     expect(screen.getByText("Link ERP").getAttribute("aria-current")).toBe("step");
   });
 });
+
+describe("Sparkline scale (P7-08)", () => {
+  it("spans the data and the target, so small changes show", () => {
+    const { container } = render(
+      <Sparkline points={[780, 743]} target={75} label="History" height={48} />,
+    );
+    const ys = (container.querySelector("polyline")?.getAttribute("points") ?? "")
+      .split(" ")
+      .map((p) => Number(p.split(",")[1]));
+    expect(Math.abs((ys[0] ?? 0) - (ys[1] ?? 0))).toBeGreaterThan(10); // was about 2 px on 0–100%
+  });
+});

@@ -10,6 +10,7 @@ import {
   DateRangePicker,
   Dialog,
   ErrorSummary,
+  LoadError,
   Skeleton,
   Stepper,
   TextField,
@@ -76,7 +77,7 @@ function Health() {
       <h2 id="health" className="text-h2">
         Health
       </h2>
-      {health.isError ? <Banner tone="error">Couldn&apos;t load health.</Banner> : null}
+      {health.isError ? <LoadError onRetry={health.refetch} /> : null}
       {!h ? (
         <Skeleton className="h-24 w-full" />
       ) : (
@@ -186,7 +187,7 @@ function Terms() {
       <p className="text-small text-text-muted">
         Enter dates from the college&apos;s official academic calendar, once per semester.
       </p>
-      {terms.isError ? <Banner tone="error">Couldn&apos;t load terms.</Banner> : null}
+      {terms.isError ? <LoadError onRetry={terms.refetch} /> : null}
       {!terms.data ? <Skeleton className="h-24 w-full" /> : null}
       {terms.data?.length === 0 ? (
         <p className="text-small text-text-muted">No terms yet.</p>

@@ -1,9 +1,11 @@
 import { CalendarRange, House, Settings } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
 
+import { Banner } from "@/components";
 import { useMe } from "@/features/auth/session";
 import { cx } from "@/lib/cx";
 import { APP_NAME } from "@/lib/usePageTitle";
+import { useOnline } from "@/lib/useOnline";
 
 const NAV = [
   { to: "/dashboard", label: "Home", Icon: House },
@@ -16,6 +18,7 @@ const NAV = [
 export function RootLayout() {
   const me = useMe();
   const signedIn = Boolean(me.data);
+  const online = useOnline();
   return (
     <>
       <a
@@ -59,6 +62,11 @@ export function RootLayout() {
           signedIn && "pb-24 md:pb-6",
         )}
       >
+        {!online ? (
+          <div className="mb-4">
+            <Banner tone="warning">You&apos;re offline. Showing the last data loaded.</Banner>
+          </div>
+        ) : null}
         <Outlet />
       </main>
       {signedIn ? (
