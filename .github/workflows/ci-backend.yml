@@ -4,10 +4,10 @@ name: ci-backend
 
 on:
   pull_request:
-    paths: ["apps/backend/**", "tools/mock-erp/**", "Makefile", ".github/workflows/ci-backend.yml"]
+    paths: ["apps/backend/**", "apps/web/src/api/openapi.json", "tools/mock-erp/**", "Makefile", ".github/workflows/ci-backend.yml"]
   push:
     branches: [main]
-    paths: ["apps/backend/**", "tools/mock-erp/**", "Makefile", ".github/workflows/ci-backend.yml"]
+    paths: ["apps/backend/**", "apps/web/src/api/openapi.json", "tools/mock-erp/**", "Makefile", ".github/workflows/ci-backend.yml"]
 
 permissions:
   contents: read
@@ -64,6 +64,12 @@ jobs:
         run: make lint-backend
       - name: Tests (unit + integration)
         run: make test-backend
+      # P5-06: the committed schema must match the routes. Fix with `make types`.
+      - name: OpenAPI schema is up to date
+        run: |
+          make openapi
+          git diff --exit-code -- apps/web/src/api/openapi.json \
+            || { echo "::error::apps/web/src/api/openapi.json is stale: run make types and commit"; exit 1; }
       # P3-02 done-when: migrations apply to an empty database, the models match
       # them (alembic check), and downgrade works.
       - name: Migrations on an empty database

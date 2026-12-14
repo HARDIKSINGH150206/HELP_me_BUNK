@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 
@@ -15,6 +16,8 @@ from app.core.redis import close_redis
 from app.db.engine import dispose_engine
 
 API_PREFIX = "/api/v1"
+TITLE = "HELP-me-BUNK API"
+ROUTERS = (health, auth, me, erp, sync, attendance, calendar, admin)
 # Exempt from the Origin check: Telegram sends no Origin; the route checks its secret (A-38).
 ORIGIN_EXEMPT = (f"{API_PREFIX}/telegram/webhook",)
 
@@ -33,7 +36,7 @@ def create_app() -> FastAPI:
 
     is_dev = settings.APP_ENV == "dev"
     app = FastAPI(
-        title="HELP-me-BUNK API",
+        title=TITLE,
         debug=False,
         # Interactive docs only in dev (SRS SEC-07, ARCHITECTURE §12).
         docs_url="/docs" if is_dev else None,
@@ -47,12 +50,18 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
-    app.include_router(health.router, prefix=API_PREFIX)
-    app.include_router(auth.router, prefix=API_PREFIX)
-    app.include_router(me.router, prefix=API_PREFIX)
-    app.include_router(erp.router, prefix=API_PREFIX)
-    app.include_router(sync.router, prefix=API_PREFIX)
-    app.include_router(attendance.router, prefix=API_PREFIX)
-    app.include_router(calendar.router, prefix=API_PREFIX)
-    app.include_router(admin.router, prefix=API_PREFIX)
+    include_routers(app)
     return app
+
+
+def include_routers(app: FastAPI) -> None:
+    for module in ROUTERS:
+        app.include_router(module.router, prefix=API_PREFIX)
+
+
+def openapi_schema() -> dict[str, Any]:
+    """The API's OpenAPI schema, built without settings, Redis or a database, so
+    `make openapi` and CI can export it anywhere (P5-06, ARCHITECTURE §12)."""
+    app = FastAPI(title=TITLE)
+    include_routers(app)
+    return app.openapi()
