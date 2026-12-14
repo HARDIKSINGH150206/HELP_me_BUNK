@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.attendance import rules
 from app.attendance.projection import ProjectionStatus
-from app.bot import dates
+from app.bot import dates, parser
 from app.bot import templates as t
 from app.bot.subjects import SubjectChoice, match
 from app.core import clock
@@ -46,6 +46,16 @@ def _choices(cur: attendance.Current) -> list[SubjectChoice]:
         SubjectChoice(s.subject_id, s.course_code, s.name, names[s.course_code])
         for s in sorted(cur.subjects, key=lambda s: names[s.course_code].casefold())
     ]
+
+
+async def choices_for(db: AsyncSession, user_id: uuid.UUID) -> list[SubjectChoice]:
+    """The student's subjects with the short names the bot shows; empty before the
+    first sync or without an ERP link (the builders then give the BOT-17 step)."""
+    try:
+        cur = await attendance.current(db, user_id)
+    except AppError:
+        return []
+    return _choices(cur)
 
 
 def _bunk_data(subject_id: uuid.UUID, day: date | None) -> str:
@@ -256,3 +266,22 @@ async def plan_result(
     elif sim.projection_status is ProjectionStatus.NOT_ENOUGH_TIMETABLE_DATA:
         lines += ["", f"Recovery: {t.not_enough_timetable()}"]
     return [Out("\n".join(lines))]
+
+
+async def free_bunk(
+    db: AsyncSession, user_id: uuid.UUID, web_url: str, intent: parser.Intent
+) -> list[Out]:
+    """A free-text bunk question (BOT-11; UI-UX §6.2): one block per subject, covering
+    that subject's classes on the day named, or its next class; then a "Which one did
+    you mean?" for each ambiguous mention."""
+    if not intent.subjects and not intent.ambiguous:
+        cur = await _ready(db, user_id, web_url)
+        if isinstance(cur, Out):
+            return [cur]
+        return [Out(t.which_subject(), _picker(_choices(cur), intent.day))]
+    out: list[Out] = []
+    for subject in intent.subjects:
+        out += await bunk_result(db, user_id, web_url, subject.subject_id, intent.day)
+    for group in intent.ambiguous:
+        out.append(Out(t.which_one(), _picker(group, intent.day)))
+    return out

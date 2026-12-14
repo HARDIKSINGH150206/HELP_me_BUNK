@@ -7,8 +7,8 @@ answered by `bot_replies` (status, today, semester), `bot_plan` (bunk, plan)
 or `bot_sync` (sync, settings), every plain reply carrying the persistent menu
 (BOT-05); its first message of the day records bot activity (OPS-04). Data
 replies also start the [token_only] `bot_open` auto-sync when the data is over
-2 hours old (SYNC-10). Free text is P6-04; until then only a typed date range
-(the answer to /plan's "Pick dates") is understood.
+2 hours old (SYNC-10). Free text goes through `bot/parser.py` (BOT-11, P6-04)
+and gets the same replies as the commands.
 """
 
 from collections.abc import Awaitable, Callable
@@ -16,7 +16,7 @@ from uuid import UUID
 
 import structlog
 
-from app.bot import dates, templates
+from app.bot import parser, templates
 from app.bot.client import TelegramError
 from app.bot.models import CallbackQuery, Update
 from app.core import clock
@@ -100,12 +100,30 @@ COMMANDS: dict[str, Reply] = {
 DATA_COMMANDS = frozenset({"/status", "/today", "/semester", "/bunk", "/plan"})
 
 
-def _is_date_range(text: str) -> bool:
-    """A typed range such as `10-10 to 12-10`, the reply to "Pick dates" (UI-UX §6.2).
-    Only text with a digit counts, so words like "today" are left to P6-04."""
-    return any(ch.isdigit() for ch in text) and (
-        dates.parse_range(text, clock.now_ist().date()) is not None
-    )
+async def _free_text(ctx: BotContext, user_id: UUID, text: str) -> tuple[str, Reply] | None:
+    """BOT-11: the command a free-text message means, or None if it isn't understood."""
+    choices = await bot_plan.choices_for(ctx.db, user_id)
+    await ctx.db.rollback()  # end the read before the auto-sync takes its lock
+    intent = parser.parse(text, choices, clock.now_ist().date())
+    if intent.kind == "status":
+        return "/status", _status
+    if intent.kind == "today":
+        return "/today", _today
+    if intent.kind == "plan":
+
+        async def plan(ctx: BotContext, user_id: UUID, _arg: str, _chat: int) -> list[Out]:
+            if intent.span is None:
+                return bot_plan.plan_picker()
+            return await bot_plan.plan_result(ctx.db, user_id, ctx.web_url, *intent.span)
+
+        return "/plan", plan
+    if intent.kind == "bunk":
+
+        async def bunk(ctx: BotContext, user_id: UUID, _arg: str, _chat: int) -> list[Out]:
+            return await bot_plan.free_bunk(ctx.db, user_id, ctx.web_url, intent)
+
+        return "/bunk", bunk
+    return None
 
 
 async def _send(ctx: BotContext, chat_id: int, messages: list[Out]) -> None:
@@ -198,8 +216,10 @@ async def handle(ctx: BotContext, update: Update) -> None:
     await activity.record_bot_activity(ctx.db, ctx.redis, user_id, ctx.tz)  # OPS-04
 
     reply = COMMANDS.get(command) if command is not None else None
-    if reply is None and command is None and _is_date_range(arg):
-        reply, command = _plan, "/plan"
+    if command is None:
+        understood = await _free_text(ctx, user_id, arg)
+        if understood is not None:
+            command, reply = understood
     if reply is None or command is None:
         await _send(ctx, chat.id, [Out(templates.not_understood())])
         return

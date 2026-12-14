@@ -104,8 +104,8 @@ async def test_help(chat: Any, engine: AsyncEngine, redis: Redis) -> None:  # BO
 
 async def test_unknown_commands_and_free_text_are_not_understood(
     chat: Any, engine: AsyncEngine, redis: Redis
-) -> None:  # BOT-05 (free text arrives with P6-04)
-    for text in ("/nonsense", "can I bunk OS", "hello"):
+) -> None:  # BOT-05, BOT-11
+    for text in ("/nonsense", "hello", "thanks!"):
         assert await texts(engine, redis, text) == [templates.not_understood()]
 
 
