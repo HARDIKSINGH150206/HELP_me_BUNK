@@ -7,6 +7,7 @@ import { Reset } from "@/routes/auth/Reset";
 import { RedirectIfSignedIn, RequireAuth } from "@/routes/guards";
 import { Home } from "@/routes/Home";
 import { NotFound } from "@/routes/NotFound";
+import { Onboarding } from "@/routes/onboarding/Onboarding";
 import { Placeholder } from "@/routes/Placeholder";
 import { RootLayout } from "@/routes/RootLayout";
 
@@ -39,7 +40,7 @@ export const routes: RouteObject[] = [
       {
         element: <RequireAuth />,
         children: [
-          { path: "onboarding", element: <Placeholder title="Set up" /> },
+          { path: "onboarding", element: <Onboarding /> },
           { path: "dashboard", element: <Placeholder title="Dashboard" /> },
         ],
       },
