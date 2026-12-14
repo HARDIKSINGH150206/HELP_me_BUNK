@@ -102,10 +102,10 @@ async def test_help(chat: Any, engine: AsyncEngine, redis: Redis) -> None:  # BO
     assert await texts(engine, redis, "/help") == [templates.help_text()]
 
 
-async def test_commands_not_built_yet_are_not_understood(
+async def test_unknown_commands_and_free_text_are_not_understood(
     chat: Any, engine: AsyncEngine, redis: Redis
-) -> None:  # BOT-05 (/sync and /settings arrive in P6-03 part 3, free text in P6-04)
-    for text in ("/sync", "🔄 Sync", "/settings", "/nonsense", "can I bunk OS"):
+) -> None:  # BOT-05 (free text arrives with P6-04)
+    for text in ("/nonsense", "can I bunk OS", "hello"):
         assert await texts(engine, redis, text) == [templates.not_understood()]
 
 

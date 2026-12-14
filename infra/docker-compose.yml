@@ -167,6 +167,7 @@ services:
       <<: *common-env
       APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env (make env-dev)}
+      ERP_CREDENTIAL_MODE: ${ERP_CREDENTIAL_MODE:?set ERP_CREDENTIAL_MODE in .env}
       SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env (make env-dev)}
       MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env (make env-dev)}
       ADMIN_TELEGRAM_CHAT_ID: ${ADMIN_TELEGRAM_CHAT_ID:-}

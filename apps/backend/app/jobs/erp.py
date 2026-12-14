@@ -39,7 +39,7 @@ from app.erp.errors import (
     ErpRateLimited,
     ErpUnavailable,
 )
-from app.services import sync, sync_jobs
+from app.services import sync, sync_jobs, sync_notify
 
 LOCK_TTL_S = 120
 SYNC_BACKOFF_S = (30, 120, 600)
@@ -162,7 +162,7 @@ async def _locked(
     if not int(await reply(redis.eval(_ACQUIRE, 1, key, str(job_id), str(LOCK_TTL_S)))):
         if ctx["job_try"] >= MAX_TRIES:
             log.warning("erp_job_lock_wait_exhausted")
-            await sync_jobs.finish(sessions, job_id, sync_jobs.JOB_TIMEOUT)
+            await _finish(ctx, job_id, sync_jobs.JOB_TIMEOUT)
             return
         wait_ms = int(await reply(redis.pttl(key)))
         log.info("erp_job_lock_busy")
@@ -176,6 +176,12 @@ async def _locked(
         await _attempt(ctx, job_id, user_id, job, backoff, body, invalidate_on_401)
     finally:
         await reply(redis.eval(_RELEASE, 1, key, str(job_id)))
+
+
+async def _finish(ctx: dict[str, Any], job_id: uuid.UUID, error_code: str | None) -> None:
+    """Record the outcome, then queue the bot's follow-up if a chat watches the job (A-62)."""
+    await sync_jobs.finish(ctx["sessions"], job_id, error_code)
+    await sync_notify.job_finished(ctx["app_redis"], ctx.get("redis"), job_id)
 
 
 async def _attempt(
@@ -203,11 +209,11 @@ async def _attempt(
         # Not re-raised: Arq would log the message, which may hold data (rule 6).
         # The type and the line it was raised on are enough to find the bug.
         log.error("erp_job_crashed", error=type(exc).__name__, at=_raised_at(exc))
-        await sync_jobs.finish(sessions, job_id, sync_jobs.INTERNAL_ERROR)
+        await _finish(ctx, job_id, sync_jobs.INTERNAL_ERROR)
         return
 
     if error is None:
-        await sync_jobs.finish(sessions, job_id, None)
+        await _finish(ctx, job_id, None)
         log.info("erp_job_succeeded", kind=job.kind)
         return
     if retryable(error) and job.attempt < len(backoff):
@@ -217,7 +223,7 @@ async def _attempt(
         raise Retry(defer=delay)
     if isinstance(error, ErpAuthInvalid) and invalidate_on_401:
         await sync.mark_invalid(sessions, user_id)  # ERP-10: background login only
-    await sync_jobs.finish(sessions, job_id, error.code)
+    await _finish(ctx, job_id, error.code)
     log.info("erp_job_failed", kind=job.kind, code=error.code)
     if error.code in REJECTED_CODES:
         # SYNC-05: the admin is alerted on this event once P8-03 wires alerts.

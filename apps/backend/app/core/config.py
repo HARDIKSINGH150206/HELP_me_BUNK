@@ -118,6 +118,7 @@ class WorkerBotSettings(CommonSettings):
 
     APP_ORIGIN: Required  # reset links and bot replies point at the web app
     TELEGRAM_BOT_TOKEN: Required
+    ERP_CREDENTIAL_MODE: CredentialMode  # /sync and the bot_open auto-sync (SYNC-10)
     SMTP_URL: Required
     MAIL_FROM: Required
 
