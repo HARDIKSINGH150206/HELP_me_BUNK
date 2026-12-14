@@ -13,15 +13,20 @@ export type JobView =
   | { state: "failed"; code: string | null }
   | { state: "timeout" };
 
-/** Polls `GET /sync/{job_id}` every 2 s until it ends, for at most 150 s. */
+/** Polls `GET /sync/{job_id}` every 2 s until it ends, giving up 150 s after the
+    job id first appears. */
 export function useJob(jobId: string | null): JobView | null {
-  const [startedAt] = useState(() => Date.now());
-  const [timedOut, setTimedOut] = useState(false);
+  const [timedOutFor, setTimedOutFor] = useState<string | null>(null);
+  const timedOut = jobId !== null && timedOutFor === jobId;
   const query = useQuery({
     queryKey: ["job", jobId],
     enabled: jobId !== null && !timedOut,
     queryFn: () =>
-      unwrap(api.GET("/api/v1/sync/{job_id}", { params: { path: { job_id: jobId ?? "" } } })),
+      unwrap(
+        api.GET("/api/v1/sync/{job_id}", {
+          params: { path: { job_id: jobId ?? "" } },
+        }),
+      ),
     refetchInterval: (q) => {
       const status = q.state.data?.status;
       return status === "succeeded" || status === "failed" ? false : POLL_MS;
@@ -30,19 +35,22 @@ export function useJob(jobId: string | null): JobView | null {
   });
   useEffect(() => {
     if (jobId === null) return;
-    const left = GIVE_UP_MS - (Date.now() - startedAt);
     const timer = setTimeout(() => {
-      setTimedOut(true);
-    }, Math.max(0, left));
+      setTimedOutFor(jobId);
+    }, GIVE_UP_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [jobId, startedAt]);
+  }, [jobId]);
 
   if (jobId === null) return null;
   const job = query.data;
   if (job?.status === "succeeded") return { state: "succeeded" };
-  if (job?.status === "failed") return { state: "failed", code: job.error_code };
+  if (job?.status === "failed")
+    return { state: "failed", code: job.error_code };
   if (timedOut || query.isError) return { state: "timeout" };
-  return { state: "running", status: job?.status === "running" ? "running" : "queued" };
+  return {
+    state: "running",
+    status: job?.status === "running" ? "running" : "queued",
+  };
 }

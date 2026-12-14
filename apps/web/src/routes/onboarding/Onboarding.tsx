@@ -18,7 +18,7 @@ import {
 } from "@/components";
 import { ERP_LINK_KEY, ME_KEY, useMe } from "@/features/auth/session";
 import { linkFailure, WRONG_ERP } from "@/features/onboarding/messages";
-import { useJob } from "@/features/onboarding/useJob";
+import { useJob } from "@/features/sync/useJob";
 import { cx } from "@/lib/cx";
 import { usePageTitle } from "@/lib/usePageTitle";
 

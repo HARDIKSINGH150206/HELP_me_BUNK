@@ -52,3 +52,33 @@ export function actionLine(
       return "No classes yet";
   }
 }
+
+/** Today's date in IST as YYYY-MM-DD. */
+export function todayIst(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(now);
+}
+
+/** `2026-10-05` + 6 → `2026-10-11` (calendar arithmetic on dates, not attendance). */
+export function addDays(day: string, days: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** `2026-10-05` → `Mon 5 Oct`. */
+export function dayLabel(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  })
+    .format(d)
+    .replace(",", "");
+}
+
+/** `2026-10-05T09:00:00+05:30` → its IST date, YYYY-MM-DD. */
+export function dateIst(iso: string): string {
+  return todayIst(new Date(iso));
+}
