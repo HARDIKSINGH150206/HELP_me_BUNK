@@ -1,4 +1,5 @@
 import type { Simulated } from "@/api/types";
+import { percentLabel } from "@/lib/format";
 
 import { StatusChip } from "./StatusChip";
 
@@ -29,8 +30,8 @@ export function ResultsTable({ results }: { results: Simulated[] }) {
             <tr key={r.subject_id} className="border-b border-border">
               <th scope="row" className="py-2 pr-3 font-semibold">{r.name}</th>
               <td className="py-2 pr-3">{r.classes_missed}</td>
-              <td className="py-2 pr-3">{r.before_percent}</td>
-              <td className="py-2 pr-3">{r.after_percent}</td>
+              <td className="py-2 pr-3">{percentLabel(r.before_percent)}</td>
+              <td className="py-2 pr-3">{percentLabel(r.after_percent)}</td>
               <td className="py-2 pr-3"><StatusChip status={r.status_after} /></td>
               <td className="py-2">{toRecover(r)}</td>
             </tr>
@@ -49,7 +50,7 @@ export function ResultsTable({ results }: { results: Simulated[] }) {
               <dd>{r.classes_missed}</dd>
               <dt className="text-text-muted">Now → after</dt>
               <dd>
-                {r.before_percent} → {r.after_percent}
+                {percentLabel(r.before_percent)} → {percentLabel(r.after_percent)}
               </dd>
               <dt className="text-text-muted">To recover</dt>
               <dd>{toRecover(r)}</dd>

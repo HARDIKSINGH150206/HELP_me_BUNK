@@ -2,7 +2,7 @@
 # so nothing passes silently. Replace each stub in the task named.
 
 .DEFAULT_GOAL := help
-.PHONY: help env-dev dev dev-down test test-backend test-integration test-web lint lint-backend lint-web types migrate keys openapi telegram-webhook admin
+.PHONY: help env-dev dev dev-down test test-backend test-integration test-web lint lint-backend lint-web types migrate keys openapi telegram-webhook admin e2e-up e2e e2e-down
 
 define not_yet
 	@echo "make $@: added in $(1) (docs/DEVELOPMENT-PLAN.md)" >&2; exit 1
@@ -62,6 +62,18 @@ telegram-webhook: ## setWebhook for APP_ORIGIN (inside the api container; ARGS=i
 admin: ## Make an account an admin: make admin ACCOUNT=<username> (ARGS=--revoke to undo)
 	@test -n "$(ACCOUNT)" || { echo "usage: make admin ACCOUNT=<username> [ARGS=--revoke]" >&2; exit 2; }
 	$(COMPOSE) exec api uv run --no-sync python -m scripts.make_admin "$(ACCOUNT)" $(ARGS)
+
+E2E := docker compose -p hmb-e2e -f infra/docker-compose.yml --env-file .env
+
+e2e-up: ## Start a throwaway stack for the browser journey test (own volumes, port 8000)
+	$(E2E) up -d --build --wait postgres redis mock-erp api worker-erp worker-bot
+	$(E2E) exec -T api uv run --no-sync alembic upgrade head
+
+e2e: e2e-up ## Run the full student journey in a browser against the real stack (P8-04)
+	cd apps/web && E2E_STACK=1 pnpm e2e; status=$$?; cd ../.. && $(E2E) down -v; exit $$status
+
+e2e-down: ## Remove the e2e stack and its volumes
+	$(E2E) down -v
 
 keys: ## Generate a sealed-box key pair (prints both keys)
 	cd apps/backend && uv run python -m scripts.keys

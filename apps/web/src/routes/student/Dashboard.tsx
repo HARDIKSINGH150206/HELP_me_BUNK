@@ -15,7 +15,7 @@ import {
 import { useAttendance, useErpLink, useToday } from "@/features/attendance/queries";
 import { PasswordDialog } from "@/features/sync/PasswordDialog";
 import { useSync } from "@/features/sync/useSync";
-import { plural } from "@/lib/format";
+import { percentLabel, plural } from "@/lib/format";
 import { usePageTitle } from "@/lib/usePageTitle";
 
 /** UI-UX §4.4: freshness, summary, today, then one card per subject in the API's order. */
@@ -98,7 +98,7 @@ export function Dashboard() {
                 : "All subjects on track"}
             </p>
             <p className="text-small text-text-muted">
-              Overall (for information): {data.overall_percent}
+              Overall (for information): {percentLabel(data.overall_percent)}
             </p>
           </section>
           {today.data ? (

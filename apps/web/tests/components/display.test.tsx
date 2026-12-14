@@ -147,3 +147,12 @@ describe("Sparkline scale (P7-08)", () => {
     expect(Math.abs((ys[0] ?? 0) - (ys[1] ?? 0))).toBeGreaterThan(10); // was about 2 px on 0–100%
   });
 });
+
+describe("percentLabel (BR-03: the API sends the number without a sign)", () => {
+  it("adds % and shows - for no classes", async () => {
+    const { percentLabel } = await import("@/lib/format");
+    expect(percentLabel("74.3")).toBe("74.3%");
+    expect(percentLabel("100.0")).toBe("100.0%");
+    expect(percentLabel("—")).toBe("-");
+  });
+});

@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { Subject } from "@/api/types";
-import { actionLine } from "@/lib/format";
+import { actionLine, percentLabel } from "@/lib/format";
 
 import { ProgressBar } from "./ProgressBar";
 import { StatusChip } from "./StatusChip";
@@ -25,7 +25,7 @@ export function SubjectCard({ subject, target }: { subject: Subject; target: num
         <StatusChip status={s.status} />
       </div>
       <div className="mt-3 flex items-baseline justify-between">
-        <span className="text-h1">{s.status === "NO_CLASSES" ? "-" : s.percent}</span>
+        <span className="text-h1">{percentLabel(s.percent)}</span>
         <span className="text-small text-text-muted">
           {String(s.present)} of {String(s.total)}
         </span>
@@ -33,7 +33,7 @@ export function SubjectCard({ subject, target }: { subject: Subject; target: num
       <ProgressBar
         className="mt-2"
         tenths={s.percent_tenths}
-        label={s.percent}
+        label={percentLabel(s.percent)}
         target={target}
         tone={TONE[s.status]}
       />

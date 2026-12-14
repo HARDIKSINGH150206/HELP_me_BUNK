@@ -26,9 +26,12 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-/** Login and register: a signed-in student goes to the dashboard instead. */
+/** Login and register: a signed-in student goes to the dashboard instead, except right
+    after logout or account deletion, when the session is being cleared (`signedOut`). */
 export function RedirectIfSignedIn() {
   const me = useMe();
+  const leaving = (useLocation().state as { signedOut?: boolean } | null)?.signedOut === true;
+  if (leaving) return <Outlet />;
   if (me.isPending) return <Loading />;
   if (me.data) return <Navigate to="/dashboard" replace />;
   return <Outlet />;
