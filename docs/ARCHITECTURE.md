@@ -574,7 +574,8 @@ Nginx per-IP `limit_req` (SRS AUTH-07): login 30 requests/minute with burst 10. 
 ## 15. Observability
 
 - **Logs:** JSON to stdout, collected by Docker with 14-day rotation. Fields: `ts`, `level`, `event`, `request_id` or `job_id`, `user_id` (UUID only), `duration_ms`, `error_code`.
-- **Sentry:** api, workers and web; environment and release tags; PII scrubbing on.
+- **Sentry:** api, workers and web; environment, release and `component` tags. Off when the DSN is empty. Scrubbing (A-78, `core/monitoring.py`, `apps/web/src/lib/sentry.ts`): no user info, cookies, bodies, query strings or stack-frame variables; only a few safe headers; exception messages replaced by "[Filtered]" (type and location kept); breadcrumb URLs cut to scheme and host; keys matching the log-redaction pattern or attendance fields dropped. The web SDK is a lazy chunk loaded only when `VITE_SENTRY_DSN` is set.
+- **Bot timing (PERF-02):** `bot_update_handled` logs `reply_ms`, from the webhook receiving the update to worker-bot having sent its replies.
 - **Uptime:** external monitor on `/api/v1/health` every minute.
 - **Metrics (from `sync_jobs` and Redis, shown on `/admin/health`):** queue depth, job outcomes by error code, sync p95 duration, circuit state, unmatched calendar blocks.
 - **Alerts (sent by the bot to `ADMIN_TELEGRAM_CHAT_ID`):** sync failure rate > 20% over 15 minutes; circuit opened; queue depth > 200; any `ERP_SCHEMA_CHANGED`; `/ready` failing for 3 minutes.

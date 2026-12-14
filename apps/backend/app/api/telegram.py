@@ -19,6 +19,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.api.deps import CurrentSession, Db, QueueDep, RedisDep, SettingsDep, client_ip
 from app.bot.models import Update
+from app.core import clock
 from app.core.errors import AppError
 from app.core.redis import reply
 from app.core.security import keyed_hash
@@ -101,6 +102,7 @@ async def webhook(
         await queue.enqueue_job(
             HANDLE_UPDATE,
             update.model_dump(mode="json", by_alias=True, exclude_none=True),
+            clock.now(),  # received: worker-bot logs the time to its reply (PERF-02)
             _job_id=f"tg-update:{update.update_id}",
         )
     except Exception:

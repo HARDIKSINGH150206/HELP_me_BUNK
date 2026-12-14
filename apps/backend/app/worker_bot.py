@@ -19,6 +19,7 @@ from app.bot.client import TelegramClient, make_http_client
 from app.core.config import WorkerBotSettings
 from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer, parse_smtp_url
+from app.core.monitoring import init_sentry
 from app.core.queue import DEFAULT_QUEUE
 from app.jobs.bot import (
     handle_update,
@@ -35,6 +36,7 @@ settings = WorkerBotSettings()
 
 async def startup(ctx: dict[str, Any]) -> None:
     configure_logging()
+    init_sentry(settings.SENTRY_DSN_API, settings.APP_ENV, "worker-bot")
     ctx["engine"] = engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
     ctx["sessions"] = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     # arq keeps ctx["redis"] for itself; app code gets a decoding client.

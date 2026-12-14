@@ -27,6 +27,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+import sentry_sdk
 import structlog
 from arq import Retry
 from redis.asyncio import Redis
@@ -232,6 +233,7 @@ async def _attempt(
         # Not re-raised: Arq would log the message, which may hold data (rule 6).
         # The type and the line it was raised on are enough to find the bug.
         log.error("erp_job_crashed", error=type(exc).__name__, at=_raised_at(exc))
+        sentry_sdk.capture_exception(exc)  # message and locals scrubbed (A-78)
         await _finish(ctx, job_id, sync_jobs.INTERNAL_ERROR)
         return
 
