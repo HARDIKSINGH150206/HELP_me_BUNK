@@ -1,5 +1,6 @@
 import type { RouteObject } from "react-router";
 
+import { Admin } from "@/routes/admin/Admin";
 import { Forgot } from "@/routes/auth/Forgot";
 import { Login } from "@/routes/auth/Login";
 import { Register } from "@/routes/auth/Register";
@@ -46,6 +47,7 @@ export const routes: RouteObject[] = [
         element: <RequireAuth />,
         children: [
           { path: "onboarding", element: <Onboarding /> },
+          { path: "admin", element: <Admin /> },
           {
             element: <RequireLinked />,
             children: [

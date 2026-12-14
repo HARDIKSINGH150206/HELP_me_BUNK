@@ -12,11 +12,20 @@ export interface DateRangePickerProps {
   min?: string | undefined;
   max?: string | undefined;
   error?: string | undefined;
+  /** Field labels; default "From" and "To". */
+  labels?: [string, string];
 }
 
 /** UI-UX §7: two native date inputs, limited to the semester. The API checks the
     range too (max 31 days); this only guides the picker. */
-export function DateRangePicker({ value, onChange, min, max, error }: DateRangePickerProps) {
+export function DateRangePicker({
+  value,
+  onChange,
+  min,
+  max,
+  error,
+  labels = ["From", "To"],
+}: DateRangePickerProps) {
   const id = useId();
   const errorId = error ? `${id}-error` : undefined;
   const field = (which: "from" | "to", label: string) => (
@@ -43,8 +52,8 @@ export function DateRangePicker({ value, onChange, min, max, error }: DateRangeP
     <fieldset className="flex flex-col gap-1">
       <legend className="sr-only">Dates</legend>
       <div className="flex flex-col gap-3 sm:flex-row">
-        {field("from", "From")}
-        {field("to", "To")}
+        {field("from", labels[0])}
+        {field("to", labels[1])}
       </div>
       {error ? (
         <p id={errorId} className="text-small text-below">
