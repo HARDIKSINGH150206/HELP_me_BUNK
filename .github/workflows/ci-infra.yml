@@ -1,0 +1,38 @@
+# P8-01: the Nginx image does what SEC-03 and AUTH-07 ask (infra/nginx/test.sh),
+# and the production compose file is valid.
+name: ci-infra
+
+on:
+  pull_request:
+    paths: ["infra/**", "apps/web/**", ".github/workflows/ci-infra.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", "apps/web/**", ".github/workflows/ci-infra.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nginx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Nginx image behaves (TLS, headers, SPA, proxy, limits)
+        run: infra/nginx/test.sh
+      - name: Production compose file is valid
+        run: |
+          # Dummy values only, to check the file's shape; nothing is started.
+          env BACKEND_IMAGE=x NGINX_IMAGE=y DOMAIN=bunk.example \
+            DATABASE_URL=postgresql+asyncpg://u:p@db.example/x SENTRY_DSN_API=https://k@s.example/1 \
+            SESSION_SECRET=s AUDIT_IP_SALT=s ERP_SEAL_PUBLIC_KEY=k ERP_SEAL_PRIVATE_KEY=k \
+            TELEGRAM_BOT_TOKEN=t TELEGRAM_WEBHOOK_SECRET=t TELEGRAM_BOT_USERNAME=bot_name \
+            ERP_CREDENTIAL_MODE=token_only ERP_AUTH_URL=https://a ERP_API_URL=https://b \
+            ERP_TOKEN_TTL_SECONDS=3300 SMTP_URL=smtps://m MAIL_FROM=m@example.test \
+            docker compose -f infra/docker-compose.prod.yml config -q

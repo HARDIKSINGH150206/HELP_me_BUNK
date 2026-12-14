@@ -34,6 +34,8 @@ COPY --from=build /app/.venv /app/.venv
 COPY alembic.ini ./
 COPY app ./app
 COPY migrations ./migrations
+# Operator commands run in the api container: telegram_webhook, make_admin (A-80).
+COPY scripts ./scripts
 
 USER app:app
 EXPOSE 8000

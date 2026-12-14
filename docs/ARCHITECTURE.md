@@ -556,6 +556,8 @@ Suggested VPS: 2 vCPU, 4 GB RAM, India region. All containers `restart: unless-s
 
 Nginx per-IP `limit_req` (SRS AUTH-07): login 30 requests/minute with burst 10. Limits are generous because many students share the campus IP; the lockout (AUTH-06) is the main login control.
 
+Files (P8-01, A-80): `infra/nginx/` (image with the built SPA, `nginx.conf`, templates for the server block, security headers and proxy settings) and `infra/docker-compose.prod.yml`. `infra/nginx/test.sh` checks the image in CI (`ci-infra`). First certificate and renewal: `docs/RUNBOOK.md`.
+
 ### Environments
 
 | Env | Where | ERP | Data |

@@ -151,7 +151,7 @@ Do P9-01 (provisioning staging and production) at the start of this phase; P8-05
 
 | ID | Task | Depends on | SRS | Est | Status |
 | --- | --- | --- | --- | --- | --- |
-| P8-01 | Nginx config: TLS, HSTS, CSP, headers, `limit_req`, body size, SPA routing; production compose | P2-04 | SEC-03, AUTH-07 | 1 | Todo |
+| P8-01 | Nginx config: TLS, HSTS, CSP, headers, `limit_req`, body size, SPA routing; production compose | P2-04 | SEC-03, AUTH-07 | 1 | Done: `infra/nginx/` (image, config, templates, `test.sh`), `infra/docker-compose.prod.yml`, CI `ci-infra`, scripts in the backend image; deploy waits for hosting (D-05); A-80 |
 | P8-02 | Log-redaction test (full link + sync + bot flow, scan all output) | P4-09, P6-03 | SEC-04 | 0.5 | Done: `tests/integration/test_log_redaction.py` (full link, sync and bot flow; verified with a planted leak); A-75 |
 | P8-03 | Sentry in api, workers, web with scrubbing; admin alerts via bot; uptime monitor | P6-01 | ARCH §15 | 1 | Done: Sentry with scrubbing in api, workers and web (A-78); bot `reply_ms`; admin alerts via bot (`services/admin_alerts.py`, A-79); uptime monitor steps in `docs/RUNBOOK.md` (needs the owner's account) |
 | P8-04 | Playwright E2E: register → onboarding → dashboard → plan → settings → delete account | P7-08 | — | 1.5 | Done: `apps/web/e2e/stack/journey.spec.ts`, `make e2e`, CI `ci-e2e`; fixed the missing % and the nav-after-login bug it found; A-77 |

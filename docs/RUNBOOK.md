@@ -34,6 +34,24 @@ minutes, the ERP circuit breaker opens, more than 200 jobs are waiting, the ERP 
 data format, or the database fails readiness for 3 minutes. Details and counts are on
 `/admin`. Empty `ADMIN_TELEGRAM_CHAT_ID` turns alerts off.
 
+## First deploy: TLS certificate (P8-01, A-80)
+Nginx needs a certificate before it can start, so get the first one with certbot on its
+own, with port 80 free:
+
+```bash
+C="docker compose -f infra/docker-compose.prod.yml --env-file /srv/helpmebunk/.env"
+$C run --rm -p 80:80 --entrypoint certbot certbot certonly --standalone \
+  -d "$DOMAIN" --email <your email> --agree-tos --no-eff-email
+$C up -d
+```
+
+After that the `certbot` service renews through Nginx (`/.well-known/acme-challenge/`)
+twice a day. Reload Nginx weekly so it picks up a renewed certificate, for example with a
+cron line: `0 4 * * 1 cd /srv/helpmebunk && $C exec nginx nginx -s reload`.
+
+Point the DNS A record for the domain at the VPS first. Only ports 80 and 443 need to be
+open; the api, workers and Redis aren't published.
+
 ## After each deploy (ARCHITECTURE §14)
 - Telegram webhook: `python -m scripts.telegram_webhook` in the api container (`ARGS=info`
   to check it).
