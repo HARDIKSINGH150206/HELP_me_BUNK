@@ -94,3 +94,9 @@ export function dayMonth(day: string): string {
 export function daysInclusive(from: string, to: string): number {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
 }
+
+/** The API's percentage string as shown: `"74.3"` → `74.3%`, `"—"` (no classes) → `-`.
+    The API sends the number without a sign (BR-03); only the sign is added here. */
+export function percentLabel(value: string): string {
+  return value === "—" || value === "" ? "-" : `${value}%`;
+}

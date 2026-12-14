@@ -26,6 +26,7 @@ import {
   clockIst,
   dateIst,
   dayLabel,
+  percentLabel,
   plural,
   todayIst,
 } from "@/lib/format";
@@ -92,7 +93,7 @@ export function SubjectDetail() {
         <div className="flex flex-col gap-6">
           <section aria-label="Attendance">
             <p className="text-display">
-              {subject.status === "NO_CLASSES" ? "-" : subject.percent}
+              {percentLabel(subject.percent)}
             </p>
             <p className="text-body text-text-muted">
               {String(subject.present)} of {String(subject.total)} attended
@@ -170,7 +171,7 @@ function afterLine(r: Simulated): string {
       : r.status_after === "EDGE"
         ? "no skips left"
         : `can still skip ${String(r.can_skip_after)}`;
-  return `After: ${r.after_percent} · ${r.status_after} · ${tail}`;
+  return `After: ${percentLabel(r.after_percent)} · ${r.status_after} · ${tail}`;
 }
 
 /** "Skip next [n] class(es)" → POST /attendance/simulate, debounced 300 ms (UI-UX §4.5). */

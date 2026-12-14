@@ -14,7 +14,7 @@ import {
   useToast,
 } from "@/components";
 import { useErpLink } from "@/features/attendance/queries";
-import { ERP_LINK_KEY, ME_KEY, useMe, useResetSession } from "@/features/auth/session";
+import { ERP_LINK_KEY, ME_KEY, useMe } from "@/features/auth/session";
 import { PasswordDialog } from "@/features/sync/PasswordDialog";
 import { TelegramConnect } from "@/features/telegram/TelegramConnect";
 import { timeIst } from "@/lib/format";
@@ -294,7 +294,6 @@ function Appearance() {
 
 function YourData() {
   const toast = useToast();
-  const resetSession = useResetSession();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState("");
@@ -330,8 +329,11 @@ function YourData() {
     setBusy(true);
     try {
       await unwrap(api.DELETE("/api/v1/me", { body: { password } }));
-      await resetSession();
-      await navigate("/login", { replace: true, state: { notice: "Your account has been deleted." } });
+      // The login page clears the old session once it shows (A-77).
+      await navigate("/login", {
+        replace: true,
+        state: { signedOut: true, notice: "Your account has been deleted." },
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
     } finally {
@@ -387,7 +389,6 @@ function YourData() {
 }
 
 function Session() {
-  const resetSession = useResetSession();
   const navigate = useNavigate();
   const toast = useToast();
   const logout = async () => {
@@ -399,8 +400,7 @@ function Session() {
         return;
       }
     }
-    await resetSession();
-    await navigate("/login", { replace: true });
+    await navigate("/login", { replace: true, state: { signedOut: true } });
   };
   return (
     <Section title="Session">

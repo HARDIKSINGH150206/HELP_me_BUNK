@@ -6,7 +6,7 @@ import { unwrap } from "@/api/errors";
 import { Button, ErrorSummary } from "@/components";
 import { AuthPage } from "@/features/auth/AuthPage";
 import { Field } from "@/features/auth/Field";
-import { useResetSession } from "@/features/auth/session";
+import { useSignedIn } from "@/features/auth/session";
 import { useAuthForm } from "@/features/auth/useForm";
 
 const FIELDS = ["username", "email", "password", "password_confirm"] as const;
@@ -14,7 +14,7 @@ const FIELDS = ["username", "email", "password", "password_confirm"] as const;
 /** UI-UX §4.2: Username, Email, Password, Confirm → Create account → onboarding. */
 export function Register() {
   const form = useAuthForm([...FIELDS], true);
-  const resetSession = useResetSession();
+  const resetSession = useSignedIn();
   const navigate = useNavigate();
   const [done, setDone] = useState(false);
 

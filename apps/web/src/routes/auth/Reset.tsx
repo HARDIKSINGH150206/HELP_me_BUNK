@@ -5,7 +5,6 @@ import { ApiError, unwrap } from "@/api/errors";
 import { Banner, Button, ErrorSummary } from "@/components";
 import { AuthPage } from "@/features/auth/AuthPage";
 import { Field } from "@/features/auth/Field";
-import { useResetSession } from "@/features/auth/session";
 import { useAuthForm } from "@/features/auth/useForm";
 
 export const CHANGED = "Password changed. Log in with your new password.";
@@ -14,7 +13,6 @@ const INVALID = "This reset link is invalid or has expired.";
 /** UI-UX §4.2: New password, Confirm → Set password (`/reset?token=`). */
 export function Reset() {
   const form = useAuthForm(["password", "password_confirm"], true);
-  const resetSession = useResetSession();
   const navigate = useNavigate();
   const token = useSearchParams()[0].get("token") ?? "";
 
@@ -32,8 +30,8 @@ export function Reset() {
           },
         }),
       );
-      await resetSession(); // the API ended every session (AUTH-10)
-      await navigate("/login", { replace: true, state: { notice: CHANGED } });
+      // The API ended every session (AUTH-10); the login page clears the cache (A-77).
+      await navigate("/login", { replace: true, state: { signedOut: true, notice: CHANGED } });
     } catch (err) {
       form.fail(err instanceof ApiError && err.code === "RESET_TOKEN_INVALID" ? new ApiError(err.status, err.code, INVALID) : err);
     } finally {

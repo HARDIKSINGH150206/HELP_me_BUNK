@@ -29,11 +29,23 @@ export async function homeFor(): Promise<string> {
   return link.linked ? "/dashboard" : "/onboarding";
 }
 
-/** Clears cached account data after login, logout or a password reset. */
-export function useResetSession() {
+/** After login or register: drop every cached answer and refetch the ones on screen, so
+    the always-mounted layout sees the new session too (`removeQueries` left it holding a
+    deleted query: no navigation until a reload, found by the P8-04 journey test). */
+export function useSignedIn() {
   const client = useQueryClient();
   return useCallback(async () => {
-    client.removeQueries();
-    await client.invalidateQueries({ queryKey: ME_KEY });
+    await client.resetQueries();
+  }, [client]);
+}
+
+/** After logout, account deletion or a password reset: mark the session signed out at
+    once (no refetch that could redirect mid-navigation), and drop the rest. */
+export function useSignedOut() {
+  const client = useQueryClient();
+  return useCallback(() => {
+    client.setQueryData(ME_KEY, null);
+    client.removeQueries({ predicate: (q) => q.queryKey[0] !== ME_KEY[0] });
+    return Promise.resolve();
   }, [client]);
 }

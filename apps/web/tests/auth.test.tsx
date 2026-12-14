@@ -138,10 +138,13 @@ describe("Log in", () => {
     });
     renderAt("/login");
     await heading("Log in");
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
     type("Username", "student_1");
     type("Password", "a-long-passphrase");
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
     await heading(title);
+    // The layout sees the new session at once (P8-04 found it didn't).
+    expect((await screen.findAllByRole("navigation", { name: "Main" })).length).toBe(2);
   });
 
   it("shows a rate-limit message as the API words it", async () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { api } from "@/api/client";
@@ -6,7 +6,7 @@ import { unwrap } from "@/api/errors";
 import { Banner, Button, ErrorSummary } from "@/components";
 import { AuthPage } from "@/features/auth/AuthPage";
 import { Field } from "@/features/auth/Field";
-import { homeFor, useResetSession } from "@/features/auth/session";
+import { homeFor, useSignedIn, useSignedOut } from "@/features/auth/session";
 import { useAuthForm } from "@/features/auth/useForm";
 
 /** Only same-site paths, so `?next=` can't send anyone to another site. */
@@ -17,10 +17,18 @@ export function safeNext(next: string | null): string | null {
 /** UI-UX §4.2: Username, Password → Log in → where they were going, or home (§3). */
 export function Login() {
   const form = useAuthForm(["username", "password"], false);
-  const resetSession = useResetSession();
+  const resetSession = useSignedIn();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const notice = (useLocation().state as { notice?: string } | null)?.notice;
+  const state = useLocation().state as { notice?: string; signedOut?: boolean } | null;
+  const notice = state?.notice;
+  const signedOut = useSignedOut();
+  const leaving = state?.signedOut === true;
+  // Arriving from logout, account deletion or a reset: clear the old session's cached
+  // data now that the old page is gone (A-77).
+  useEffect(() => {
+    if (leaving) void signedOut();
+  }, [leaving, signedOut]);
   const [done, setDone] = useState(false);
 
   const submit = async (e: React.SyntheticEvent) => {
