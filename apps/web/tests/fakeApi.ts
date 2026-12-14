@@ -10,7 +10,8 @@ export function error(status: number, code: string, message: string, fields?: ob
 
 export function fakeApi(routes: Record<string, Handler>) {
   const calls: { route: string; body: unknown }[] = [];
-  const fetch = vi.fn(async (input: Request) => {
+  const fetch = vi.fn(async (raw: Request | string, init?: RequestInit) => {
+    const input = typeof raw === "string" ? new Request(new URL(raw, location.origin), init) : raw;
     const url = new URL(input.url);
     const route = `${input.method} ${url.pathname}`;
     const text = await input.text();

@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Circle, Loader2, Send } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
+import { Check, Circle, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -16,9 +15,10 @@ import {
   StepIndicator,
   TextField,
 } from "@/components";
-import { ERP_LINK_KEY, ME_KEY, useMe } from "@/features/auth/session";
+import { ERP_LINK_KEY, useMe } from "@/features/auth/session";
 import { linkFailure, WRONG_ERP } from "@/features/onboarding/messages";
 import { useJob } from "@/features/sync/useJob";
+import { TelegramConnect } from "@/features/telegram/TelegramConnect";
 import { cx } from "@/lib/cx";
 import { usePageTitle } from "@/lib/usePageTitle";
 
@@ -26,7 +26,7 @@ const STEPS = ["How it works", "Link ERP", "Telegram"];
 export const CONSENT =
   "I agree that HELP-me-BUNK may sign in to the ERP on my behalf to read my attendance and class calendar, as described in the privacy notice.";
 const PROGRESS = ["Signing in to the ERP", "Reading attendance", "Reading your class calendar", "Done"];
-export const TELEGRAM_POLL_MS = 3000;
+export { TELEGRAM_POLL_MS } from "@/features/telegram/TelegramConnect";
 const CLEAR_PASSWORD_AFTER = 3; // UI-UX §9
 
 /** UI-UX §4.3: how it works → link ERP → connect Telegram. */
@@ -268,38 +268,8 @@ function LinkProgress({
 
 function ConnectTelegram() {
   const navigate = useNavigate();
-  const client = useQueryClient();
-  const [expired, setExpired] = useState(false);
-  const deepLink = useQuery({
-    queryKey: ["telegram-link"],
-    queryFn: () => unwrap(api.POST("/api/v1/telegram/link")),
-    staleTime: Infinity,
-    gcTime: 0,
-  });
   const me = useMe();
   const connected = me.data?.telegram != null;
-
-  // Poll /me every 3 s until the bot reports the chat linked (UI-UX §4.3).
-  useEffect(() => {
-    if (connected) return;
-    const timer = setInterval(() => {
-      void client.invalidateQueries({ queryKey: ME_KEY });
-    }, TELEGRAM_POLL_MS);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [connected, client]);
-
-  useEffect(() => {
-    if (!deepLink.data) return;
-    const timer = setTimeout(() => {
-      setExpired(true);
-    }, deepLink.data.expires_in_s * 1000);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [deepLink.data]);
-
   const toDashboard = () => {
     void navigate("/dashboard");
   };
@@ -316,48 +286,7 @@ function ConnectTelegram() {
       ) : (
         <>
           <p className="text-body">Get your attendance and safe skips in Telegram.</p>
-          {deepLink.isError ? (
-            <Banner tone="error">Something went wrong. Please try again.</Banner>
-          ) : null}
-          {deepLink.data && !expired ? (
-            <>
-              <a
-                href={deepLink.data.deep_link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-input bg-primary px-4 font-semibold text-on-primary md:w-auto"
-              >
-                <Send aria-hidden="true" size={20} />
-                Open Telegram
-              </a>
-              <div className="hidden md:block">
-                <QRCodeSVG
-                  value={deepLink.data.deep_link}
-                  size={176}
-                  title="QR code to open the bot in Telegram"
-                  className="rounded-input border border-border bg-white p-2"
-                />
-              </div>
-              <p className="text-small text-text-muted">
-                This link works once and expires in 10 minutes.
-              </p>
-              <p role="status" className="inline-flex items-center gap-2 text-small">
-                <Loader2 aria-hidden="true" size={16} className="animate-spin" />
-                Waiting for Telegram…
-              </p>
-            </>
-          ) : null}
-          {expired ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setExpired(false);
-                void deepLink.refetch();
-              }}
-            >
-              Get a new link
-            </Button>
-          ) : null}
+          <TelegramConnect />
           <Button variant="ghost" onClick={toDashboard}>
             Skip for now
           </Button>
