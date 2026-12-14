@@ -25,41 +25,53 @@ def callback(chat_type: str = "private") -> dict[str, Any]:
     return {"update_id": 5, "callback_query": {"id": "cb5", "from": {"id": 42}, "message": msg}}
 
 
+def ctx(telegram: FakeTelegram) -> dict[str, Any]:
+    # Callbacks and dropped updates never touch the database or Redis.
+    return {
+        "telegram": telegram,
+        "engine": None,
+        "app_redis": None,
+        "app_origin": "https://bunk.example",
+        "tz": "Asia/Kolkata",
+    }
+
+
 async def test_callback_queries_are_answered() -> None:  # BOT-04: buttons never spin
     telegram = FakeTelegram()
-    await handle_update({"telegram": telegram}, callback())
+    await handle_update(ctx(telegram), callback())
     assert telegram.answered == ["cb5"]
 
 
 async def test_group_updates_are_dropped_again_in_the_worker() -> None:  # BOT-03
     telegram = FakeTelegram()
-    await handle_update({"telegram": telegram}, callback("group"))
+    await handle_update(ctx(telegram), callback("group"))
     assert telegram.answered == []
 
 
 async def test_unreadable_update_is_dropped() -> None:  # BOT-04
     telegram = FakeTelegram()
-    await handle_update({"telegram": telegram}, {"nope": 1})
+    await handle_update(ctx(telegram), {"nope": 1})
     assert telegram.answered == []
 
 
 async def test_rate_limit_defers_the_job() -> None:  # BOT-04
-    ctx = {"telegram": FakeTelegram(TelegramRateLimited("answerCallbackQuery", 9))}
     with pytest.raises(Retry) as caught:
-        await handle_update(ctx, callback())
+        await handle_update(
+            ctx(FakeTelegram(TelegramRateLimited("answerCallbackQuery", 9))), callback()
+        )
     assert caught.value.defer_score == 9000
 
 
 async def test_unavailable_defers_the_job() -> None:  # BOT-04
-    ctx = {"telegram": FakeTelegram(TelegramUnavailable("answerCallbackQuery", 502))}
     with pytest.raises(Retry) as caught:
-        await handle_update(ctx, callback())
+        await handle_update(
+            ctx(FakeTelegram(TelegramUnavailable("answerCallbackQuery", 502))), callback()
+        )
     assert caught.value.defer_score == UNAVAILABLE_RETRY_S * 1000
 
 
 async def test_blocked_bot_does_not_fail_the_job() -> None:  # BOT-20 (handled fully in P6-05)
-    ctx = {"telegram": FakeTelegram(TelegramBlocked("answerCallbackQuery", 403))}
-    await handle_update(ctx, callback())
+    await handle_update(ctx(FakeTelegram(TelegramBlocked("answerCallbackQuery", 403))), callback())
 
 
 def test_worker_bot_needs_the_bot_token(monkeypatch: pytest.MonkeyPatch) -> None:  # SEC-01
@@ -72,3 +84,19 @@ def test_worker_bot_needs_the_bot_token(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "change-me")
     with pytest.raises(ValidationError, match="TELEGRAM_BOT_TOKEN"):
         WorkerBotSettings()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("/start abc", ("/start", "abc")),
+        ("/START@Some_Bot  abc ", ("/start", "abc")),
+        ("/start", ("/start", "")),
+        ("can I bunk OS", (None, "can I bunk OS")),
+        ("  /help", ("/help", "")),
+    ],
+)
+def test_split_command(text: str, expected: tuple[str | None, str]) -> None:  # BOT-02
+    from app.services.bot import split_command
+
+    assert split_command(text) == expected

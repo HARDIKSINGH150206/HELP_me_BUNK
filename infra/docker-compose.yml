@@ -99,6 +99,7 @@ services:
       ERP_SEAL_PUBLIC_KEY: ${ERP_SEAL_PUBLIC_KEY:?set ERP_SEAL_PUBLIC_KEY in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:?set TELEGRAM_WEBHOOK_SECRET in .env}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:?set TELEGRAM_BOT_USERNAME in .env (make env-dev)}
       ERP_CREDENTIAL_MODE: ${ERP_CREDENTIAL_MODE:?set ERP_CREDENTIAL_MODE in .env}
     command: ["uv", "run", "--no-sync", "uvicorn", "app.main:create_app", "--factory",
               "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]

@@ -32,6 +32,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["app_redis"] = Redis.from_url(settings.REDIS_URL, decode_responses=True)
     ctx["mailer"] = SmtpMailer(parse_smtp_url(settings.SMTP_URL), settings.MAIL_FROM)
     ctx["app_origin"] = settings.APP_ORIGIN
+    ctx["tz"] = settings.TZ_DISPLAY
     ctx["telegram_http"] = http = make_http_client()
     ctx["telegram"] = TelegramClient(http, settings.TELEGRAM_BOT_TOKEN)
 

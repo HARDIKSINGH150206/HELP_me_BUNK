@@ -27,6 +27,7 @@ FAKE_ENV = {
     "ERP_SEAL_PUBLIC_KEY": TEST_SEAL_PUBLIC_KEY,
     "TELEGRAM_BOT_TOKEN": "test-bot",
     "TELEGRAM_WEBHOOK_SECRET": "test-webhook",
+    "TELEGRAM_BOT_USERNAME": "helpmebunk_test_bot",
     "ERP_CREDENTIAL_MODE": "token_only",
     # worker-erp (WorkerErpSettings). Fake hosts: tests never reach an ERP (hard rule 2).
     "ERP_SEAL_PRIVATE_KEY": TEST_SEAL_PRIVATE_KEY,

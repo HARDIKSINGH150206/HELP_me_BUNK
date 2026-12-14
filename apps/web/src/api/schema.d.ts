@@ -350,6 +350,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/telegram/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Link
+         * @description BOT-01: a one-time deep link, valid 10 minutes. Each call makes a new one.
+         */
+        post: operations["create_link_api_v1_telegram_link_post"];
+        /**
+         * Delete Link
+         * @description Disconnect Telegram. Idempotent: 204 whether or not a link existed.
+         */
+        delete: operations["delete_link_api_v1_telegram_link_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/health": {
         parameters: {
             query?: never;
@@ -877,6 +901,13 @@ export interface components {
             stay_ok: number;
             /** Total Affected */
             total_affected: number;
+        };
+        /** TelegramLinkOut */
+        TelegramLinkOut: {
+            /** Deep Link */
+            deep_link: string;
+            /** Expires In S */
+            expires_in_s: number;
         };
         /** TelegramOut */
         TelegramOut: {
@@ -1593,6 +1624,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    create_link_api_v1_telegram_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramLinkOut"];
+                };
+            };
+        };
+    };
+    delete_link_api_v1_telegram_link_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
