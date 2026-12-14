@@ -338,6 +338,7 @@ user_activity_days                        -- SRS OPS-04; kept 365 days
 | `tg:link:{code}` | user_id | 600 s |
 | `tg:update:{update_id}` | 1 (dedup) | 24 h |
 | `tg:sync_notify:{job_id}` | JSON: user id, chat id, each subject's percent before the sync; taken with `GETDEL` by `notify_sync_done` (BOT-10, A-62) | 1 h |
+| `rl:bot_slow:{user_id or chat:<id>}` | 1: the BOT-14 "slow down" reply was sent this hour (A-65) | 1 h |
 | `pwreset:{sha256(token)}` | `user_id\|expires_at` (expiry checked in code, A-38) | 30 min |
 | `pwreset_user:{user_id}` | key of the user's current reset token (a new request replaces it) | 30 min |
 | `pwreset_sent:{user_id}` | sorted set of reset-email send times (sliding 1 h, max 3, A-40) | 1 h |

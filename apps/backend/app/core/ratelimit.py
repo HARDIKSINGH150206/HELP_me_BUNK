@@ -42,6 +42,8 @@ REGISTER = Limit("register", 20, 3600)
 RESET_REQUEST = Limit("reset", 10, 3600)  # used by P3-04
 # Per account, sliding, shared by POST /erp/link and /erp/refresh (ERP-06, A-49).
 ERP_LINK = Limit("erp_link", 5, 3600)
+# Messages and button taps per student (or per chat before linking) an hour (BOT-14).
+BOT = Limit("bot", 30, 3600)
 
 
 def rate_limited(retry_after_s: int) -> AppError:
