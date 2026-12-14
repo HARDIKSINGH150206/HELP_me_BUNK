@@ -119,6 +119,16 @@ class WorkerBotSettings(CommonSettings):
     APP_ORIGIN: Required  # reset links and bot replies point at the web app
     TELEGRAM_BOT_TOKEN: Required
     ERP_CREDENTIAL_MODE: CredentialMode  # /sync and the bot_open auto-sync (SYNC-10)
+    # Where admin alerts go (ARCHITECTURE §15; A-79). Empty turns them off.
+    ADMIN_TELEGRAM_CHAT_ID: str = ""
+
+    @field_validator("ADMIN_TELEGRAM_CHAT_ID")
+    @classmethod
+    def _chat_id(cls, value: str) -> str:
+        if value != "" and not value.lstrip("-").isdigit():
+            raise ValueError("ADMIN_TELEGRAM_CHAT_ID must be a Telegram chat id or empty")
+        return value
+
     SMTP_URL: Required
     MAIL_FROM: Required
 

@@ -299,6 +299,7 @@ def test_scheduler_settings(scheduler: ModuleType) -> None:  # ARCH §8.4
         "cron:enqueue_expire_stuck_jobs",
         "cron:enqueue_retention_cleanup",
         "cron:enqueue_briefings",
+        "cron:enqueue_admin_alerts",
     }
     briefing = next(j for j in settings.cron_jobs if j.name == "cron:enqueue_briefings")
     assert (briefing.hour, briefing.minute) == (7, 30)  # BOT-16: 07:30 IST
