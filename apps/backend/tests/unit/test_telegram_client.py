@@ -27,7 +27,7 @@ def ok(result: object = True) -> httpx.Response:
     return httpx.Response(200, json={"ok": True, "result": result})
 
 
-async def test_send_message_posts_plain_text_to_the_method() -> None:  # A-16
+async def test_send_message_posts_html_to_the_method() -> None:  # A-16, A-60
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -39,7 +39,7 @@ async def test_send_message_posts_plain_text_to_the_method() -> None:  # A-16
     assert seen[0].url.path == f"/bot{TOKEN}/sendMessage"
     body = json.loads(seen[0].content)
     assert body["chat_id"] == 42 and body["text"] == "hi"
-    assert "parse_mode" not in body
+    assert body["parse_mode"] == "HTML"
     assert body["reply_markup"] == {"inline_keyboard": []}
 
 

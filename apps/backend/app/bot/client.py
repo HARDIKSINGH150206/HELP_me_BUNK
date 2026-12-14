@@ -66,10 +66,12 @@ class TelegramClient:
     async def send_message(
         self, chat_id: int, text: str, reply_markup: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """sendMessage. Plain text (no parse_mode): user-supplied names cannot inject markup."""
+        """sendMessage in HTML parse mode (UI-UX §6.2). Callers escape every value that
+        isn't ours (subject names, holiday names) with `bot.templates.esc` (A-60)."""
         payload: dict[str, Any] = {
             "chat_id": chat_id,
             "text": text[:MAX_TEXT],
+            "parse_mode": "HTML",
             "link_preview_options": {"is_disabled": True},
         }
         if reply_markup is not None:
@@ -87,6 +89,7 @@ class TelegramClient:
             "chat_id": chat_id,
             "message_id": message_id,
             "text": text[:MAX_TEXT],
+            "parse_mode": "HTML",
             "link_preview_options": {"is_disabled": True},
         }
         if reply_markup is not None:
