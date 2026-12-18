@@ -7,7 +7,10 @@
 set -euo pipefail
 DUMP="${1:?usage: infra/backup/restore.sh <dump file>}"
 ENV_FILE="${ENV_FILE:-/srv/helpmebunk/.env}"
-C=(docker compose -f infra/docker-compose.prod.yml --env-file "$ENV_FILE")
+# The compose files in use; on your own computer (docs/DEPLOY-LOCAL.md) add the staging
+# and local ones, e.g. COMPOSE_FILES="-f infra/docker-compose.prod.yml -f ...local.yml".
+read -r -a FILES <<<"${COMPOSE_FILES:--f infra/docker-compose.prod.yml}"
+C=(docker compose "${FILES[@]}" --env-file "$ENV_FILE")
 [ -f "$DUMP" ] || { echo "no such file: $DUMP" >&2; exit 1; }
 
 read -r -p "Replace the production database with $(basename "$DUMP")? Type RESTORE: " ok

@@ -26,6 +26,8 @@ jobs:
           persist-credentials: false
       - name: Nginx image behaves (TLS, headers, SPA, proxy, limits)
         run: infra/nginx/test.sh
+      - name: Tailscale Funnel variant (real IP via PROXY protocol, per-visitor limits)
+        run: infra/nginx/test-funnel.sh
       - name: Production and staging compose files are valid
         run: |
           # Dummy values only, to check the files' shape; nothing is started.
@@ -37,6 +39,8 @@ jobs:
             SMTP_URL=smtps://m MAIL_FROM=m@example.test
           docker compose -f infra/docker-compose.prod.yml config -q
           docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.yml config -q
+          BACKUP_DIR=/tmp/backups docker compose -f infra/docker-compose.prod.yml \
+            -f infra/docker-compose.staging.yml -f infra/docker-compose.local.yml config -q
       - name: Backup and restore round trip
         run: |
           B=$(mktemp -d); chmod 777 "$B"
