@@ -1,0 +1,25 @@
+# Running the app on your own computer, public through Tailscale Funnel (A-82).
+# Layer it on the production file (and the staging file while testing with the mock ERP):
+#   docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.yml \
+#     -f infra/docker-compose.local.yml --env-file ~/.helpmebunk/.env up -d --build
+# Then: tailscale funnel --bg --tls-terminated-tcp=443 --proxy-protocol=2 tcp://127.0.0.1:8088
+# Steps: docs/DEPLOY-LOCAL.md.
+
+name: helpmebunk-local
+
+services:
+  nginx:
+    # Only this computer (tailscaled) can connect; Tailscale provides HTTPS.
+    ports: !override
+      - "127.0.0.1:8088:8080"
+    volumes: !override
+      - ./nginx/funnel/app.conf.template:/etc/nginx/templates/app.conf.template:ro
+
+  # Tailscale issues the certificate, so Let's Encrypt isn't used here.
+  certbot:
+    profiles: ["oracle"]
+
+  backup:
+    volumes: !override
+      - ${BACKUP_DIR:?set BACKUP_DIR, e.g. /home/<you>/helpmebunk-backups}:/backups
+      - ./backup/backup.sh:/backup.sh:ro
