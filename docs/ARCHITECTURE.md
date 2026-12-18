@@ -550,9 +550,10 @@ Non-secret settings: `APP_ENV`, `APP_ORIGIN` (api; worker-bot for reset links an
 | `worker-bot` | backend | `arq app.worker_bot.WorkerSettings` | 1 | 256 MB |
 | `scheduler` | backend | `arq app.scheduler.WorkerSettings` | **exactly 1** | 128 MB |
 | `redis` | redis:7 | `--appendonly yes --maxmemory 256mb --maxmemory-policy noeviction` | 1 | 300 MB |
-| Postgres | managed provider (D-05) | — | — | daily backups |
+| `postgres` | postgres:16-alpine | — | 1 | 1 GB (A-81: on the server, Always Free has no managed Postgres) |
+| `backup` | postgres:16-alpine | `infra/backup/backup.sh --loop` (02:30 IST `pg_dump`, 14 days kept) | 1 | 256 MB |
 
-Suggested VPS: 2 vCPU, 4 GB RAM, India region. All containers `restart: unless-stopped` with healthchecks.
+Suggested VPS: 2 vCPU, 4 GB RAM, India region. All containers `restart: unless-stopped` with healthchecks. Chosen for launch (A-81): Oracle Cloud Always Free, one Ampere A1 VM in Mumbai or Hyderabad running all of the above, images built on the server, a DuckDNS subdomain with Let's Encrypt; setup steps in `docs/DEPLOY-ORACLE.md`. Staging is the same files plus `infra/docker-compose.staging.yml` (the mock ERP).
 
 Nginx per-IP `limit_req` (SRS AUTH-07): login 30 requests/minute with burst 10. Limits are generous because many students share the campus IP; the lockout (AUTH-06) is the main login control.
 

@@ -1,0 +1,31 @@
+# Staging on the production server, against the mock ERP (ARCHITECTURE §14; A-81).
+# Used for the first deploy, the final load test (P8-05) and the backup drill (P8-07)
+# before the real ERP is connected. Layer it on the production file:
+#   docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.yml \
+#     --env-file /srv/helpmebunk/.env up -d --build
+# with APP_ENV=staging in the .env. Never point staging at the real ERP (hard rule 2).
+
+services:
+  mock-erp:
+    image: ${BACKEND_IMAGE:-helpmebunk-backend:local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["../tools/mock-erp:/mock:ro"]
+    command: ["uvicorn", "main:app", "--app-dir", "/mock", "--host", "0.0.0.0", "--port", "8100",
+              "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+
+  worker-erp:
+    environment:
+      ERP_AUTH_URL: http://mock-erp:8100
+      ERP_API_URL: http://mock-erp:8100
+    depends_on:
+      mock-erp:
+        condition: service_healthy

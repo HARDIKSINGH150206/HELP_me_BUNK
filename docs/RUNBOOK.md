@@ -1,13 +1,15 @@
 # Runbook
 
 Operator steps that need an account, a server or a decision, not code. Keep it short and current.
+Setting up the server itself, step by step: `docs/DEPLOY-ORACLE.md` (A-81).
 
 ## Monitoring (ARCHITECTURE §15)
 
 ### Uptime monitor
 Any external uptime service works (for example UptimeRobot or Better Stack, free tiers):
 
-1. Add an HTTP(S) monitor for `https://<your domain>/api/v1/health`, every **1 minute**.
+1. Add an HTTP(S) monitor for `https://<your domain>/api/v1/health`, as often as the free
+   plan allows (every 5 minutes on UptimeRobot, 3 on Better Stack; A-81).
 2. Expect status 200 and the body `{"status":"ok"}`.
 3. Send its alerts to your email and, if the service supports it, Telegram.
 
@@ -16,7 +18,9 @@ up. `/api/v1/ready` also checks Postgres and Redis; the bot's admin alerts below
 failing for 3 minutes.
 
 ### Sentry (A-78)
-1. Create one Sentry project for the backend and one for the web (free tier is enough).
+1. Create one Sentry project for the backend and one for the web (the free Developer plan
+   is enough). The backend DSN is **required** in staging and production: the app refuses
+   to start without it (SEC-01).
 2. Put the backend DSN in `SENTRY_DSN_API` (all backend processes read it; it is required
    outside dev) and the web DSN in `SENTRY_DSN_WEB`, passed to the web build as
    `VITE_SENTRY_DSN`.

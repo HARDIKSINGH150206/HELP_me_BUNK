@@ -26,13 +26,28 @@ jobs:
           persist-credentials: false
       - name: Nginx image behaves (TLS, headers, SPA, proxy, limits)
         run: infra/nginx/test.sh
-      - name: Production compose file is valid
+      - name: Production and staging compose files are valid
         run: |
-          # Dummy values only, to check the file's shape; nothing is started.
-          env BACKEND_IMAGE=x NGINX_IMAGE=y DOMAIN=bunk.example \
-            DATABASE_URL=postgresql+asyncpg://u:p@db.example/x SENTRY_DSN_API=https://k@s.example/1 \
-            SESSION_SECRET=s AUDIT_IP_SALT=s ERP_SEAL_PUBLIC_KEY=k ERP_SEAL_PRIVATE_KEY=k \
-            TELEGRAM_BOT_TOKEN=t TELEGRAM_WEBHOOK_SECRET=t TELEGRAM_BOT_USERNAME=bot_name \
-            ERP_CREDENTIAL_MODE=token_only ERP_AUTH_URL=https://a ERP_API_URL=https://b \
-            ERP_TOKEN_TTL_SECONDS=3300 SMTP_URL=smtps://m MAIL_FROM=m@example.test \
-            docker compose -f infra/docker-compose.prod.yml config -q
+          # Dummy values only, to check the files' shape; nothing is started.
+          export DOMAIN=bunk.example POSTGRES_USER=u POSTGRES_PASSWORD=p POSTGRES_DB=d \
+            SENTRY_DSN_API=https://k@s.example/1 SESSION_SECRET=s AUDIT_IP_SALT=s \
+            ERP_SEAL_PUBLIC_KEY=k ERP_SEAL_PRIVATE_KEY=k TELEGRAM_BOT_TOKEN=t \
+            TELEGRAM_WEBHOOK_SECRET=t TELEGRAM_BOT_USERNAME=bot_name ERP_CREDENTIAL_MODE=stored \
+            ERP_AUTH_URL=https://a ERP_API_URL=https://b ERP_TOKEN_TTL_SECONDS=3300 \
+            SMTP_URL=smtps://m MAIL_FROM=m@example.test
+          docker compose -f infra/docker-compose.prod.yml config -q
+          docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.yml config -q
+      - name: Backup and restore round trip
+        run: |
+          B=$(mktemp -d); chmod 777 "$B"
+          docker network create bk
+          docker run -d --name bk-pg --network bk -e POSTGRES_USER=u -e POSTGRES_PASSWORD=p \
+            -e POSTGRES_DB=d postgres:16-alpine
+          for _ in $(seq 30); do docker exec bk-pg pg_isready -U u -d d && break; sleep 1; done
+          sleep 2
+          docker exec bk-pg psql -U u -d d -qc "create table t(x int); insert into t select generate_series(1,1000);"
+          docker run --rm --network bk -e PGHOST=bk-pg -e PGUSER=u -e PGPASSWORD=p -e PGDATABASE=d \
+            -v "$B:/backups" -v "$PWD/infra/backup/backup.sh:/backup.sh:ro" postgres:16-alpine sh /backup.sh
+          docker exec bk-pg psql -U u -d d -qc "drop table t;"
+          docker exec -i bk-pg sh -c 'pg_restore --clean --if-exists --no-owner -U u -d d' < "$(ls "$B"/*.dump)"
+          test "$(docker exec bk-pg psql -U u -d d -tAc 'select count(*) from t')" = 1000
