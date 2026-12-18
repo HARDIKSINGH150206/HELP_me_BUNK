@@ -1,12 +1,15 @@
-# Production on one VPS (ARCHITECTURE §14; P8-01; A-80). Postgres is managed (D-05).
-#   docker compose -f infra/docker-compose.prod.yml --env-file /srv/helpmebunk/.env up -d
-# Only Nginx is published (80, 443). Every service gets only its own settings
-# (hard rule 4: the ERP private key and ERP URLs reach worker-erp only).
+# Production on one server (ARCHITECTURE §14; P8-01, A-80; Oracle Always Free, A-81).
+# Run from the repo checkout on the server (docs/DEPLOY-ORACLE.md):
+#   docker compose -f infra/docker-compose.prod.yml --env-file /srv/helpmebunk/.env up -d --build
+# Images are built on the server (ARM). Only Nginx is published (80, 443). Every service
+# gets only its own settings (hard rule 4: the ERP private key and ERP URLs reach
+# worker-erp only). Postgres runs here too, with nightly backups (A-81).
 
 name: helpmebunk-prod
 
 x-backend: &backend
-  image: ${BACKEND_IMAGE:?set BACKEND_IMAGE, e.g. ghcr.io/<owner>/<repo>-backend:<tag>}
+  image: ${BACKEND_IMAGE:-helpmebunk-backend:local}
+  build: ../apps/backend
   restart: unless-stopped
   read_only: true
   tmpfs: ["/tmp"]
@@ -14,17 +17,24 @@ x-backend: &backend
   depends_on:
     redis:
       condition: service_healthy
+    postgres:
+      condition: service_healthy
 
 x-common-env: &common-env
   APP_ENV: ${APP_ENV:-production}
-  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (managed Postgres, TLS)}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
   REDIS_URL: redis://redis:6379/0
   TZ_DISPLAY: Asia/Kolkata
   SENTRY_DSN_API: ${SENTRY_DSN_API:?set SENTRY_DSN_API}
 
 services:
   nginx:
-    image: ${NGINX_IMAGE:?set NGINX_IMAGE, e.g. ghcr.io/<owner>/<repo>-nginx:<tag>}
+    image: ${NGINX_IMAGE:-helpmebunk-nginx:local}
+    build:
+      context: ..
+      dockerfile: infra/nginx/Dockerfile
+      args:
+        VITE_SENTRY_DSN: ${SENTRY_DSN_WEB:-}
     restart: unless-stopped
     read_only: true
     tmpfs: ["/tmp", "/etc/nginx/conf.d:uid=101,gid=101"] # the nginx user writes the filled templates
@@ -110,6 +120,46 @@ services:
     deploy: { replicas: 1 } # exactly one (ARCHITECTURE §14)
     mem_limit: 128m
 
+  # Postgres on the server (A-81: Always Free has no managed database). Not published.
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 128m
+    mem_limit: 1g
+
+  # Nightly pg_dump at 02:30 IST into /srv/helpmebunk/backups, kept 14 days (A-81;
+  # restore with infra/backup/restore.sh; copy off the server as docs/DEPLOY-ORACLE.md says).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:?set POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB}
+      KEEP_DAYS: "14"
+      TZ: Asia/Kolkata
+    volumes:
+      - ${BACKUP_DIR:-/srv/helpmebunk/backups}:/backups
+      - ./backup/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh", "--loop"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -124,6 +174,7 @@ services:
     mem_limit: 300m
 
 volumes:
+  pgdata:
   redisdata:
   letsencrypt:
   certbot-www:
