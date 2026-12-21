@@ -13,7 +13,7 @@ name: helpmebunk
 
 x-backend: &backend
   # Dev runs the source from a bind mount. The production image is P2-05.
-  image: ghcr.io/astral-sh/uv:0.13-python3.12-trixie-slim
+  image: ghcr.io/astral-sh/uv:0.14-python3.12-trixie-slim
   working_dir: /app
   volumes:
     - ../apps/backend:/app
@@ -76,7 +76,7 @@ services:
   # Dev email catcher (DECISIONS A-40): worker-bot sends to smtp://mailpit:1025;
   # read the mail at http://localhost:8025. SMTP is reachable only inside compose.
   mailpit:
-    image: axllent/mailpit:v1.34
+    image: axllent/mailpit:v1.35
     ports:
       - "127.0.0.1:8025:8025"
 
